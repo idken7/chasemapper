@@ -8,7 +8,7 @@
     <link href="{{ url_for('static', filename='css/font-awesome.min.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='css/jquery-ui.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='vendor/cesium/Widgets/widgets.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/chasemapper.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/chasemapper.css') }}?v=20261212a" rel="stylesheet">
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -62,8 +62,8 @@
     <script src="{{ url_for('static', filename='js/sondehub.js') }}?v=20261025b"></script>
     <script src="{{ url_for('static', filename='js/utils.js') }}?v=20261025b"></script>
     <script src="{{ url_for('static', filename='js/tables.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/settings.js') }}?v=20261025b"></script>
-    <script src="{{ url_for('static', filename='js/cesium-map.js') }}?v=20261025b"></script>
+    <script src="{{ url_for('static', filename='js/settings.js') }}?v=20261212a"></script>
+    <script src="{{ url_for('static', filename='js/cesium-map.js') }}?v=20261212a"></script>
     <script src="{{ url_for('static', filename='js/balloon.js') }}?v=20261025b"></script>
     <script src="{{ url_for('static', filename='js/predictions.js') }}?v=20261025b"></script>
     <script src="{{ url_for('static', filename='js/ui_dialogs.js') }}"></script>
@@ -636,7 +636,6 @@
             // if they ever end up overlapping another panel or control).
             try {
                 $('#cesiumMeasurePanel').draggable({ handle: '.cesium-measure-header', containment: 'window' });
-                $('#cesiumCameraSliderPanel').draggable({ handle: '.cesium-camera-slider-header', containment: 'window' });
                 // Only draggable on desktop - on narrow viewports the modal is a
                 // fixed-position bottom sheet (see the @media(max-width:640px)
                 // rule for .chase-routing-modal-card) and jQuery UI's inline
@@ -1058,22 +1057,6 @@
     </div>
 </div>
 
-<div id="cesiumCameraSliderPanel" class="cesium-camera-slider-panel" aria-hidden="true">
-    <div class="cesium-camera-slider-card">
-        <div class="cesium-camera-slider-header">
-            <div id="cesiumCameraSliderTitle" class="cesium-camera-slider-title">Camera angle</div>
-            <button type="button" class="cesium-camera-slider-close" id="cesiumCameraSliderCloseBtn" aria-label="Close camera slider">&times;</button>
-        </div>
-        <div class="cesium-camera-slider-body">
-            <input id="cesiumCameraSliderInput" type="range" min="-89" max="-5" step="1" value="-35" aria-label="Camera pitch angle">
-            <div class="cesium-camera-slider-readout">
-                <span>Angle</span>
-                <span id="cesiumCameraSliderValue">-35°</span>
-            </div>
-        </div>
-    </div>
-</div>
-
 <div id="cesiumMeasurePanel" class="cesium-measure-panel" aria-hidden="true">
     <div class="cesium-measure-card">
         <div class="cesium-measure-header">
@@ -1427,65 +1410,6 @@ function setTopbarSelection(mode){
     }
 }
 
-function ensureSettingsPanelHeight() {
-    setDockPanelHeight(getDockPanelHeight('settingsPanel'), 'settingsPanel');
-}
-
-function getDockPanelHeight(panelId) {
-    // Fixed height dependent on viewport size (matching the Flight Deck
-    // design, which always shows Log/Settings spanning top:84 to bottom:24) -
-    // there's no drag-to-resize any more, so this is just the one open height.
-    if (typeof window.getSettingsPanelOpenHeight === 'function') {
-        var height = parseFloat(window.getSettingsPanelOpenHeight(panelId));
-        if (isFinite(height) && height > 0) {
-            return height;
-        }
-    }
-    return 420;
-}
-
-function setDockPanelHeight(height, targetPanelId) {
-    var maxOpen = typeof window.getSettingsPanelOpenHeight === 'function' ? parseFloat(window.getSettingsPanelOpenHeight()) : 0;
-    if (!isFinite(maxOpen) || maxOpen <= 0) {
-        maxOpen = Math.max(240, Math.floor(window.innerHeight - 120));
-    }
-    var safeHeight = Math.max(0, Math.min(maxOpen, Math.round(height || 0)));
-    var settingsPanel = document.getElementById('settingsPanel');
-    var logPanel = document.getElementById('logPanel');
-    var targetPanel = null;
-
-    if (targetPanelId === 'settingsPanel') {
-        targetPanel = settingsPanel;
-    } else if (targetPanelId === 'logPanel') {
-        targetPanel = logPanel;
-    } else if (settingsPanel && settingsPanel.classList.contains('panel-open')) {
-        targetPanel = settingsPanel;
-    } else if (logPanel && logPanel.classList.contains('panel-open')) {
-        targetPanel = logPanel;
-    } else {
-        targetPanel = settingsPanel || logPanel;
-    }
-
-    if (settingsPanel) {
-        settingsPanel.style.height = '0px';
-        settingsPanel.style.maxHeight = '0px';
-    }
-    if (logPanel) {
-        logPanel.style.height = '0px';
-        logPanel.style.maxHeight = '0px';
-    }
-
-    if (targetPanel && safeHeight > 0) {
-        targetPanel.style.height = safeHeight + 'px';
-        targetPanel.style.maxHeight = safeHeight + 'px';
-    }
-
-    return safeHeight;
-}
-
-window.getDockPanelHeight = getDockPanelHeight;
-window.setDockPanelHeight = setDockPanelHeight;
-
 // The nav/panel layout is no longer one bottom-left "dock" — the top bar is
 // fixed at the top, APRS/Settings panels hang top-left/top-right below it,
 // the Route panel hangs left, the DOA bearing card floats bottom-right, and
@@ -1544,10 +1468,9 @@ function openPanelWithAnimation($panel, animate) {
         return;
     }
     var shouldAnimate = animate !== false;
-    if ($panel[0] && ($panel[0].id === 'logPanel' || $panel[0].id === 'settingsPanel')) {
-        setDockPanelHeight(getDockPanelHeight($panel[0].id), $panel[0].id);
-    }
-    
+    // Drop whatever a close still in flight left inline (see closePanel).
+    $panel.css({'max-height':'', 'opacity':''});
+
     if (shouldAnimate) {
         // Opening with animation - use standard animation frame approach
         $panel.removeClass('panel-open panel-closing');
@@ -1616,11 +1539,11 @@ function closePanel($panel) {
         return;
     }
     // Start a smooth close using max-height + opacity to avoid layout jumps.
-    $panel.removeClass('panel-open');
-
-    // Compute current height and set as explicit max-height to animate from.
+    // Measure the current height first (CSS collapses a panel that isn't
+    // .panel-open) and set it as an explicit max-height to animate from.
     var el = $panel[0];
-    var currentHeight = el.scrollHeight || el.getBoundingClientRect().height || 0;
+    var currentHeight = el.getBoundingClientRect().height;
+    $panel.removeClass('panel-open');
     // Apply explicit max-height so CSS transition animates from this value.
     $panel.css('max-height', currentHeight + 'px');
     // Force reflow
@@ -1640,12 +1563,6 @@ function closePanel($panel) {
         $panel.off('transitionend', completeClose);
         $panel.removeClass('panel-closing');
         $panel.css({'max-height':'', 'opacity':''});
-
-        var settingsOpen = $('#settingsPanel').hasClass('panel-open');
-        var logOpen = $('#logPanel').hasClass('panel-open');
-        if (!settingsOpen && !logOpen) {
-            setDockPanelHeight(0);
-        }
     };
 
     $panel.on('transitionend', completeClose);
@@ -1665,7 +1582,6 @@ function showSettingsPanel(mode) {
         $settingsPanel.attr('data-panel-mode', 'aprs');
         $('#aprsSection').show();
         $('#otherSection').hide();
-        ensureSettingsPanelHeight();
         if (!isAlreadyOpen || !isSameMode) {
             if (wasLogOpen) {
                 swapPanelWithoutDockClose($logPanel, $settingsPanel);
@@ -1684,13 +1600,13 @@ function showSettingsPanel(mode) {
         $settingsPanel.attr('data-panel-mode', 'settings');
         $('#otherSection').show();
         $('#aprsSection').hide();
+        setButtonGroupValue('#cameraAngleGroup', (typeof get2DMode === 'function' && get2DMode()) ? '2d' : '3d', 'value');
         if (navigator && navigator.geolocation){
             navigator.geolocation.getCurrentPosition(function(pos){ $('#currentLocationDisplay').text(pos.coords.latitude.toFixed(5)+', '+pos.coords.longitude.toFixed(5)); }, function(){}, {timeout:5000});
         }
         if (typeof updateChaserRosterDisplay === 'function'){
             updateChaserRosterDisplay();
         }
-        ensureSettingsPanelHeight();
         if (!isAlreadyOpen || !isSameMode) {
             if (wasLogOpen) {
                 swapPanelWithoutDockClose($logPanel, $settingsPanel);

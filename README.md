@@ -90,7 +90,7 @@ Chasemapper routing is not provided by Cesium APIs.
   - latest route GeoJSON + route metadata
   - ETA fields (driving route duration and payload time-to-landing)
 
-By default, route computation uses the public OSRM demo server (`router.project-osrm.org`), which has no uptime guarantee and is meant for light use only. For a dependable setup, point chasemapper at your own OSRM backend with `osrm_base_url` in `horusmapper.cfg`, or the `CHASEMAPPER_OSRM_BASE_URL` environment variable.
+By default, route computation uses the public OSRM demo server (`router.project-osrm.org`), which has no uptime guarantee and is meant for light use only. For a dependable setup, point chasemapper at your own OSRM backend with `osrm_base_url` in `horusmapper.cfg`, or the `CHASEMAPPER_OSRM_BASE_URL` environment variable (which takes precedence). The web UI also calls that URL directly if the backend route request fails, so use an address browsers can reach.
 
 ### Endpoint Security (Auth + Rate Limiting)
 For internet-exposed deployments, route/state endpoints are protected with optional API-key auth and per-IP rate limiting. The same `CHASEMAPPER_API_KEY` / `CHASEMAPPER_REQUIRE_API_AUTH` policy also gates the Socket.IO connection itself (so a browser can't even connect without the key, when required for its IP) and two destructive, server-shared actions, so a connected-but-unauthorized client can't wipe the shared view for everyone else.

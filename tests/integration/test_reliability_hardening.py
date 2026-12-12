@@ -22,6 +22,7 @@ import time
 import pytest
 
 import horusmapper
+from chasemapper import security
 from chasemapper.geometry import GenericTrack
 
 
@@ -31,11 +32,11 @@ def _reset_state(monkeypatch):
     monkeypatch.delenv("CHASEMAPPER_REQUIRE_API_AUTH", raising=False)
     monkeypatch.delenv("CHASEMAPPER_API_KEY", raising=False)
 
-    with horusmapper.client_car_owners_lock:
-        horusmapper.client_car_owners.clear()
-        horusmapper.client_car_owners_by_sid.clear()
-    with horusmapper.api_rate_limit_lock:
-        horusmapper.api_rate_limit_buckets.clear()
+    with security.car_owners_lock:
+        security.car_owners.clear()
+        security.car_owners_by_sid.clear()
+    with security.rate_limit_lock:
+        security.rate_limit_buckets.clear()
     horusmapper.chasemapper_config.setdefault("ascent_rate_averaging", 6)
     horusmapper.chasemapper_config.setdefault("pred_enabled", False)
 
@@ -50,11 +51,11 @@ def _reset_state(monkeypatch):
     else:
         horusmapper.chasemapper_config["pred_update_rate"] = _prev_pred_update_rate
 
-    with horusmapper.client_car_owners_lock:
-        horusmapper.client_car_owners.clear()
-        horusmapper.client_car_owners_by_sid.clear()
-    with horusmapper.api_rate_limit_lock:
-        horusmapper.api_rate_limit_buckets.clear()
+    with security.car_owners_lock:
+        security.car_owners.clear()
+        security.car_owners_by_sid.clear()
+    with security.rate_limit_lock:
+        security.rate_limit_buckets.clear()
     horusmapper.current_payloads.clear()
     horusmapper.current_payload_tracks.clear()
 
@@ -121,7 +122,7 @@ def test_reconnecting_client_reclaims_ownership_after_owner_goes_quiet(app_clien
         # (re)connecting sid claiming the same client_id must now succeed -
         # this is the actual fix: previously it stayed locked out until
         # Socket.IO's own ping-timeout (tens of seconds) elapsed.
-        clock.advance(horusmapper.CLIENT_CAR_OWNERSHIP_GRACE_S + 1.0)
+        clock.advance(security.OWNERSHIP_GRACE_S + 1.0)
         new_owner = _sio_client(app_client)
         try:
             new_owner.emit("device_position", _position(5.0, 5.0, "carX"), namespace="/chasemapper")
@@ -154,7 +155,7 @@ def test_ownership_lease_renews_so_an_active_owner_is_never_treated_as_stale(app
         # grace period, but the owner is actively renewing throughout and
         # must never be treated as gone quiet.
         for _ in range(3):
-            clock.advance(horusmapper.CLIENT_CAR_OWNERSHIP_GRACE_S - 1.0)
+            clock.advance(security.OWNERSHIP_GRACE_S - 1.0)
             owner.emit("device_position", _position(2.0, 2.0, "carY"), namespace="/chasemapper")
 
         impostor.emit("device_position", _position(99.0, 99.0, "carY"), namespace="/chasemapper")
@@ -273,43 +274,43 @@ def test_predictor_thread_keeps_calling_run_prediction_each_cycle_despite_crashe
 
 
 def test_rate_limit_sweep_evicts_a_genuinely_abandoned_bucket(monkeypatch):
-    # A bucket's deque is never left empty by _consume_rate_limit (the trim
+    # A bucket's deque is never left empty by consume_rate_limit (the trim
     # step is always immediately followed by either an append or a refusal
     # that leaves entries behind) - so the sweep has to identify staleness by
     # the bucket's most recent timestamp being old, not by emptiness.
-    monkeypatch.setattr(horusmapper, "_RATE_LIMIT_SWEEP_INTERVAL", 2)
-    monkeypatch.setattr(horusmapper, "_RATE_LIMIT_BUCKET_STALE_S", 100)
+    monkeypatch.setattr(security, "RATE_LIMIT_SWEEP_INTERVAL", 2)
+    monkeypatch.setattr(security, "RATE_LIMIT_BUCKET_STALE_S", 100)
 
     fake_now = {"t": 1_000_000.0}
     monkeypatch.setattr(horusmapper.time, "time", lambda: fake_now["t"])
 
-    ok, _ = horusmapper._consume_rate_limit("1.2.3.4", "abandoned", limit=100, window_s=60)
+    ok, _ = security.consume_rate_limit("1.2.3.4", "abandoned", limit=100, window_s=60)
     assert ok
-    assert "1.2.3.4:abandoned" in horusmapper.api_rate_limit_buckets
+    assert "1.2.3.4:abandoned" in security.rate_limit_buckets
 
     # Move far enough forward that the abandoned bucket's last entry is
-    # older than _RATE_LIMIT_BUCKET_STALE_S, then make enough *other* calls
+    # older than RATE_LIMIT_BUCKET_STALE_S, then make enough *other* calls
     # to cross the sweep interval (the abandoned bucket itself is never
     # touched again - that's the point).
     fake_now["t"] += 200
-    horusmapper._consume_rate_limit("5.6.7.8", "other-1", limit=100, window_s=60)
-    horusmapper._consume_rate_limit("5.6.7.9", "other-2", limit=100, window_s=60)
+    security.consume_rate_limit("5.6.7.8", "other-1", limit=100, window_s=60)
+    security.consume_rate_limit("5.6.7.9", "other-2", limit=100, window_s=60)
 
-    assert "1.2.3.4:abandoned" not in horusmapper.api_rate_limit_buckets
+    assert "1.2.3.4:abandoned" not in security.rate_limit_buckets
     # The buckets touched during/after the sweep must survive it.
-    assert "5.6.7.8:other-1" in horusmapper.api_rate_limit_buckets
-    assert "5.6.7.9:other-2" in horusmapper.api_rate_limit_buckets
+    assert "5.6.7.8:other-1" in security.rate_limit_buckets
+    assert "5.6.7.9:other-2" in security.rate_limit_buckets
 
 
 def test_rate_limit_sweep_leaves_recently_active_buckets_alone(monkeypatch):
-    monkeypatch.setattr(horusmapper, "_RATE_LIMIT_SWEEP_INTERVAL", 2)
-    monkeypatch.setattr(horusmapper, "_RATE_LIMIT_BUCKET_STALE_S", 100)
+    monkeypatch.setattr(security, "RATE_LIMIT_SWEEP_INTERVAL", 2)
+    monkeypatch.setattr(security, "RATE_LIMIT_BUCKET_STALE_S", 100)
 
     fake_now = {"t": 1_000_000.0}
     monkeypatch.setattr(horusmapper.time, "time", lambda: fake_now["t"])
 
-    horusmapper._consume_rate_limit("9.9.9.9", "active", limit=100, window_s=60)
+    security.consume_rate_limit("9.9.9.9", "active", limit=100, window_s=60)
     fake_now["t"] += 10  # well under the 100s staleness threshold
-    horusmapper._consume_rate_limit("1.1.1.1", "trigger-sweep", limit=100, window_s=60)
+    security.consume_rate_limit("1.1.1.1", "trigger-sweep", limit=100, window_s=60)
 
-    assert "9.9.9.9:active" in horusmapper.api_rate_limit_buckets
+    assert "9.9.9.9:active" in security.rate_limit_buckets

@@ -11,6 +11,7 @@ import requests
 import responses
 
 import horusmapper
+from chasemapper import security
 
 
 @pytest.fixture(autouse=True)
@@ -35,13 +36,13 @@ def _reset_api_state(monkeypatch):
             "updated_at": None,
             "steps": None,
         }
-    with horusmapper.api_rate_limit_lock:
-        horusmapper.api_rate_limit_buckets.clear()
+    with security.rate_limit_lock:
+        security.rate_limit_buckets.clear()
 
     yield
 
-    with horusmapper.api_rate_limit_lock:
-        horusmapper.api_rate_limit_buckets.clear()
+    with security.rate_limit_lock:
+        security.rate_limit_buckets.clear()
 
 
 @pytest.fixture

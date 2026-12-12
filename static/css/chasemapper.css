@@ -127,7 +127,7 @@ html, body, #map, #cesiumMap {
 /* Map corner controls - plain DOM overlays (speed/heading/TTL/log-time/
    bearing-plot readouts, zoom, measure), replacing the old Leaflet
    L.control.custom/L.easyButton corner widgets. Same "liquid glass" chip
-   language as .cesium-measure-card/.cesium-camera-slider-card above. */
+   language as .cesium-measure-card above. */
 .map-corner-controls {
 	position: fixed;
 	inset: 0;
@@ -264,97 +264,6 @@ html, body, #map, #cesiumMap {
 	}
 	.map-corner-bottom-center {
 		bottom: 88px;
-	}
-}
-
-.cesium-camera-slider-panel {
-	position: fixed;
-	right: 18px;
-	bottom: 96px;
-	z-index: 2147483646;
-	display: none;
-	pointer-events: auto;
-}
-
-.cesium-camera-slider-panel.is-open {
-	display: block;
-}
-
-.cesium-camera-slider-card {
-	min-width: 240px;
-	max-width: 320px;
-	padding: 12px 14px 14px;
-	border-radius: 18px;
-	background: rgba(10, 16, 26, 0.82);
-	border: 1px solid rgba(255, 255, 255, 0.12);
-	box-shadow: 0 18px 42px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-	backdrop-filter: blur(24px) saturate(1.2);
-	color: #eaf2fb;
-}
-
-.cesium-camera-slider-header {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 10px;
-	margin-bottom: 10px;
-}
-
-.cesium-camera-slider-title {
-	font-size: 0.92rem;
-	font-weight: 700;
-	letter-spacing: 0.01em;
-	color: #fff;
-}
-
-.cesium-camera-slider-close {
-	border: 0;
-	background: rgba(255, 255, 255, 0.08);
-	color: #fff;
-	width: 28px;
-	height: 28px;
-	border-radius: 999px;
-	line-height: 1;
-	font-size: 20px;
-	padding: 0;
-	flex: 0 0 auto;
-}
-
-.cesium-camera-slider-body {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
-}
-
-.cesium-camera-slider-body input[type="range"] {
-	width: 100%;
-	accent-color: var(--theme-accent);
-}
-
-.cesium-camera-slider-readout {
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	font-size: 0.82rem;
-	color: rgba(234, 242, 251, 0.8);
-}
-
-body.dark-theme .cesium-camera-slider-card {
-	background: rgba(8, 12, 18, 0.86);
-	border-color: rgba(255, 255, 255, 0.1);
-}
-
-@media (max-width: 520px) {
-	.cesium-camera-slider-panel {
-		right: 10px;
-		left: 10px;
-		bottom: 88px;
-	}
-
-	.cesium-camera-slider-card {
-		min-width: 0;
-		max-width: none;
-		width: 100%;
 	}
 }
 
@@ -982,12 +891,14 @@ body.side-panel-open .map-corner-top-right {
 	position: fixed;
 	left: 24px;
 	right: 24px;
+	/* top + bottom give the open height; max-height collapses it when closed,
+	   and the auto top margin keeps it anchored to the bottom while it does. */
+	top: calc(var(--topbar-height) + 12px);
 	bottom: 24px;
-	top: auto;
+	margin-top: auto;
 	transform: translateY(8px);
 	width: auto;
 	max-width: none;
-	height: 0;
 	max-height: 0;
 	display: flex;
 	flex-direction: column;
@@ -1105,12 +1016,12 @@ body.side-panel-open .map-corner-top-right {
 	   index.html). */
 	position: fixed;
 	top: calc(var(--topbar-height) + 28px);
+	bottom: 8px;
 	right: 24px;
 	left: auto;
 	transform: translateY(-8px);
 	width: min(440px, calc(100vw - 48px));
 	max-width: none;
-	height: 0;
 	max-height: 0;
 	flex-shrink: 1;
 	min-height: 0;
@@ -2919,6 +2830,7 @@ body:not(.dark-theme) .settings-panel input[type=checkbox] {
 .log-panel.panel-open,
 .settings-panel.panel-open {
 	border-width: 1px;
+	max-height: none;
 }
 
 /* Switch style */

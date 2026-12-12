@@ -9,7 +9,6 @@
     var cesiumState = {
         viewer: null,
         active: false,
-        is2DMode: false,  // NEW: Track 2D vs 3D mode
         measureModeActive: false,
         measurePoints: [],
         measureEntities: [],
@@ -25,16 +24,6 @@
             range: 7500,
             focus: null
         },
-        camera2D: {  // NEW: 2D mode camera state (overhead view)
-            heading: 0,
-            pitch: -90,
-            range: 7500
-        },
-        camera3D: {  // NEW: 3D mode camera state (angled view)
-            heading: 0,
-            pitch: -35,
-            range: 7500
-        },
         balloonEntities: {},
         predictionEntities: {},
         chaseCarEntity: null,
@@ -47,10 +36,13 @@
 
     var CESIUM_CAMERA_STORAGE_KEY = 'chasemapper_cesium_camera';
     var CESIUM_MAP_MODE_STORAGE_KEY = 'chasemapper_cesium_map_mode';
-    var CESIUM_2D_MODE_STORAGE_KEY = 'chasemapper_cesium_2d_mode';
     // Above this camera height (no focus target), 2D/3D/pitch changes don't tilt
     // the camera in place - see applyCameraStateToViewer().
     var MAX_IN_PLACE_TILT_HEIGHT_M = 1000000;
+    // The camera pitch is the only record of 2D vs 3D: at or below this it's
+    // 2D. Not exactly -90, because Cesium reports a top-down view that has been
+    // shifted off the target (to clear a side panel) a fraction of a degree off.
+    var TOP_DOWN_PITCH_DEG = -89;
     var DEFAULT_CAMERA_STATE = {
         heading: 0,
         pitch: -35,
@@ -227,7 +219,7 @@
             var parsed = JSON.parse(stored);
             return {
                 heading: normalizeHeading(parsed.heading, DEFAULT_CAMERA_STATE.heading),
-                pitch: clampNumber(parsed.pitch, -89, -5, DEFAULT_CAMERA_STATE.pitch),
+                pitch: clampNumber(parsed.pitch, -90, -5, DEFAULT_CAMERA_STATE.pitch),
                 range: clampNumber(parsed.range, 1000, 50000, DEFAULT_CAMERA_STATE.range)
             };
         } catch (e) {
@@ -239,6 +231,8 @@
         }
     }
 
+    Object.assign(cesiumState.camera, getStoredCameraState());
+
     function persistCameraState() {
         try {
             localStorage.setItem(CESIUM_CAMERA_STORAGE_KEY, JSON.stringify({
@@ -249,39 +243,6 @@
         } catch (e) {
             // ignore storage failures
         }
-    }
-
-    function updateCameraSliderDisplay() {
-        var panel = getCesiumCameraSliderPanel();
-        var input = getCesiumCameraSliderInput();
-        var value = getCesiumCameraSliderValue();
-
-        if (input) {
-            input.value = String(Math.round(cesiumState.camera.pitch));
-        }
-        if (value) {
-            value.textContent = String(Math.round(cesiumState.camera.pitch)) + '\u00b0';
-        }
-        if (panel) {
-            panel.classList.toggle('is-open', !!cesiumState.cameraSliderEntity);
-        }
-    }
-
-    function hideCesiumCameraSlider() {
-        cesiumState.cameraSliderEntity = null;
-        var panel = getCesiumCameraSliderPanel();
-        if (panel) {
-            panel.classList.remove('is-open');
-        }
-    }
-
-    function showCesiumCameraSlider(callsign) {
-        cesiumState.cameraSliderEntity = (callsign || '').toString().toUpperCase() || null;
-        var title = getCesiumCameraSliderTitle();
-        if (title) {
-            title.textContent = cesiumState.cameraSliderEntity ? ('Camera angle: ' + cesiumState.cameraSliderEntity) : 'Camera angle';
-        }
-        updateCameraSliderDisplay();
     }
 
     // Stop any camera motion still in progress: both our own animateCameraTo()
@@ -348,20 +309,6 @@
         }
     }
 
-    function setCesiumCameraPitch(pitch) {
-        cancelCesiumCameraMotion();
-        applyCameraState({
-            heading: cesiumState.camera.heading,
-            pitch: pitch,
-            range: cesiumState.camera.range
-        });
-
-        applyCameraStateToViewer();
-
-        updateCameraSliderDisplay();
-        return cesiumState.camera.pitch;
-    }
-
     function zoomCesiumViewIn() {
         if (cesiumState.viewer) {
             try {
@@ -399,63 +346,22 @@
     // initial flight to home while the camera was still at the whole-globe
     // default - leaving it ~12,000 km up, tilted to look past the Earth.
     function set2DMode() {
-        setCameraMode(true);
+        setCameraPitch(-90);
     }
 
     function set3DMode() {
-        setCameraMode(false);
+        setCameraPitch(-35);
     }
 
-    function setCameraMode(is2D) {
-        cesiumState.is2DMode = !!is2D;
-        cesiumState.camera.pitch = is2D ? -90 : -35;
+    function setCameraPitch(pitch) {
+        cesiumState.camera.pitch = pitch;
         cancelCesiumCameraMotion();
         applyCameraStateToViewer();
-        updateCameraSliderDisplay();
-        persist2DMode();
         persistCameraState();
     }
 
-    // Apply the saved 2D/3D preference to camera state only - no camera
-    // movement. ensureViewer() calls it when the viewer is created, before the
-    // first flight to home, so that flight lands at the right pitch.
-    function restoreStored2DMode() {
-        cesiumState.is2DMode = getStored2DMode();
-        if (cesiumState.is2DMode) {
-            cesiumState.camera.pitch = -90;
-        } else if (!(cesiumState.camera.pitch > -89)) {
-            cesiumState.camera.pitch = -35;
-        }
-        return cesiumState.is2DMode;
-    }
-
     function get2DMode() {
-        return cesiumState.is2DMode;
-    }
-
-    function toggle2D3DMode() {
-        if (cesiumState.is2DMode) {
-            set3DMode();
-        } else {
-            set2DMode();
-        }
-    }
-
-    function persist2DMode() {
-        try {
-            localStorage.setItem(CESIUM_2D_MODE_STORAGE_KEY, cesiumState.is2DMode ? '1' : '0');
-        } catch (e) {
-            // ignore storage failures
-        }
-    }
-
-    function getStored2DMode() {
-        try {
-            var stored = localStorage.getItem(CESIUM_2D_MODE_STORAGE_KEY);
-            return stored === '1' || stored === 'true';
-        } catch (e) {
-            return false;
-        }
+        return cesiumState.camera.pitch <= TOP_DOWN_PITCH_DEG;
     }
 
     function getCesiumViewer() {
@@ -708,18 +614,14 @@
             return;
         }
 
-        cesiumState.camera.heading = Cesium.Math.toDegrees(cesiumState.viewer.camera.heading);
-        cesiumState.camera.pitch = Cesium.Math.toDegrees(cesiumState.viewer.camera.pitch);
-        cesiumState.camera.range = clampNumber(estimateViewRange(cesiumState.viewer.camera), 1000, 50000, cesiumState.camera.range);
-        persistCameraState();
-        updateCameraSliderDisplay();
-    }
-
-    function applyCameraState(state) {
-        var next = state || {};
-        cesiumState.camera.heading = normalizeHeading(next.heading, cesiumState.camera.heading);
-        cesiumState.camera.pitch = clampNumber(next.pitch, -89, -5, cesiumState.camera.pitch);
-        cesiumState.camera.range = clampNumber(next.range, 1000, 50000, cesiumState.camera.range);
+        var camera = cesiumState.viewer.camera;
+        cesiumState.camera.heading = Cesium.Math.toDegrees(camera.heading);
+        // The whole-globe view always looks straight down; copying that pitch
+        // would silently switch a 3D user to 2D.
+        if (!(camera.positionCartographic && camera.positionCartographic.height > MAX_IN_PLACE_TILT_HEIGHT_M)) {
+            cesiumState.camera.pitch = Cesium.Math.toDegrees(camera.pitch);
+        }
+        cesiumState.camera.range = clampNumber(estimateViewRange(camera), 1000, 50000, cesiumState.camera.range);
         persistCameraState();
     }
 
@@ -739,22 +641,6 @@
 
     function getCesiumContainer() {
         return document.getElementById('cesiumMap');
-    }
-
-    function getCesiumCameraSliderPanel() {
-        return document.getElementById('cesiumCameraSliderPanel');
-    }
-
-    function getCesiumCameraSliderInput() {
-        return document.getElementById('cesiumCameraSliderInput');
-    }
-
-    function getCesiumCameraSliderValue() {
-        return document.getElementById('cesiumCameraSliderValue');
-    }
-
-    function getCesiumCameraSliderTitle() {
-        return document.getElementById('cesiumCameraSliderTitle');
     }
 
     function toCesiumColor(color) {
@@ -1273,10 +1159,6 @@
         viewer.scene.sun.show = false;
         viewer.scene.moon.show = false;
 
-        applyCameraState(getStoredCameraState());
-        // Saved 2D/3D preference (applyCameraState alone clamps pitch to -89).
-        restoreStored2DMode();
-
         cesiumState.viewer = viewer;
 
         try {
@@ -1313,25 +1195,17 @@
             viewer.screenSpaceEventHandler.setInputAction(function(movement) {
                 var picked = viewer.scene.pick(movement.position);
                 if (!picked || !picked.id || typeof picked.id.id !== 'string') {
-                    hideCesiumCameraSlider();
                     return;
                 }
 
                 var pickedId = picked.id.id;
                 var suffix = ':track';
                 if (pickedId.slice(-suffix.length) !== suffix) {
-                    hideCesiumCameraSlider();
                     return;
                 }
 
                 var csKey = pickedId.slice(0, -suffix.length).toUpperCase();
-                if (!csKey) {
-                    hideCesiumCameraSlider();
-                    return;
-                }
-
-                if (csKey === 'CHASE_CAR') {
-                    hideCesiumCameraSlider();
+                if (!csKey || csKey === 'CHASE_CAR') {
                     return;
                 }
 
@@ -1339,7 +1213,6 @@
                     type: 'callsign',
                     callsign: csKey
                 };
-                hideCesiumCameraSlider();
                 focusCesiumOnCallsign(csKey, {duration: 0.8});
 
                 // Clicking a callsign in 3D should open APRS list and highlight it.
@@ -2366,25 +2239,6 @@
         }
     }
 
-    function setCesiumCameraState(nextState) {
-        cancelCesiumCameraMotion();
-        applyCameraState(nextState);
-        applyCameraStateToViewer();
-        return {
-            heading: cesiumState.camera.heading,
-            pitch: cesiumState.camera.pitch,
-            range: cesiumState.camera.range
-        };
-    }
-
-    function getCesiumCameraState() {
-        return {
-            heading: cesiumState.camera.heading,
-            pitch: cesiumState.camera.pitch,
-            range: cesiumState.camera.range
-        };
-    }
-
     var leafletControlsState = {
         savedParent: null,
         savedPlaceholder: null,
@@ -2525,7 +2379,6 @@
             // Disable 3D view: restore controls and remove cesium-active class
             restoreLeafletControls();
             cesiumContainer.classList.remove('cesium-active');
-            hideCesiumCameraSlider();
 
             setContainerVisible(false);
             if (typeof map !== 'undefined' && map && typeof map.invalidateSize === 'function') {
@@ -2579,11 +2432,6 @@
     window.applyCesiumMapMode = applyCesiumMapMode;
     window.flyCesiumToPosition = flyCesiumToPosition;
     window.focusCesiumOnCallsign = focusCesiumOnCallsign;
-    window.setCesiumCameraState = setCesiumCameraState;
-    window.getCesiumCameraState = getCesiumCameraState;
-    window.setCesiumCameraPitch = setCesiumCameraPitch;
-    window.showCesiumCameraSlider = showCesiumCameraSlider;
-    window.hideCesiumCameraSlider = hideCesiumCameraSlider;
     window.refocusCesiumCamera = refocusCesiumCamera;
     window.syncCesiumAfterBalloonUpdate = syncCesiumAfterBalloonUpdate;
     window.syncCesiumAfterPredictionUpdate = syncCesiumAfterPredictionUpdate;
@@ -2596,9 +2444,6 @@
     window.set2DMode = set2DMode;
     window.set3DMode = set3DMode;
     window.get2DMode = get2DMode;
-    window.getStored2DMode = getStored2DMode;
-    window.restoreStored2DMode = restoreStored2DMode;
-    window.toggle2D3DMode = toggle2D3DMode;
     window.toggleCesiumMeasureMode = toggleCesiumMeasureMode;
     window.clearCesiumMeasureLine = clearCesiumMeasureLine;
     window.getCesiumViewer = getCesiumViewer;

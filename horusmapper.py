@@ -19,23 +19,21 @@ from flask_socketio import SocketIO
 from socketio.exceptions import ConnectionRefusedError
 import os.path
 import math
-import ipaddress
 import pytz
 import time
 import traceback
 from threading import Thread, Lock, Event
-from collections import deque
 from datetime import datetime, timedelta, timezone
 from dateutil.parser import parse
 import os
 import secrets
-import hmac
 
 # Ensure application logs (INFO+) are sent to stdout so container logs show APRS activity
 import logging as _logging
 _logging.basicConfig(format='%(asctime)s %(levelname)s:%(message)s', level=_logging.INFO)
 
 from chasemapper import __version__ as CHASEMAPPER_VERSION
+from chasemapper import security
 from chasemapper.config import *
 from chasemapper.earthmaths import *
 from chasemapper.geometry import *
@@ -43,7 +41,7 @@ from chasemapper.gps import SerialGPS
 from chasemapper.gpsd import GPSDAdaptor
 from chasemapper.atmosphere import time_to_landing
 from chasemapper.listeners import OziListener, UDPListener, fix_datetime
-from chasemapper.predictor import predictor_spawn_download, model_download_running, get_wind_profile
+from chasemapper.predictor import predictor_spawn_download, get_wind_profile
 from chasemapper.habitat import (
     HabitatChaseUploader,
     initListenerCallsign,
@@ -56,6 +54,7 @@ from chasemapper.bearings import Bearings
 from chasemapper.tawhiri import get_tawhiri_prediction
 from chasemapper.aprs_tracker import APRSTracker
 import requests
+from urllib.parse import urlsplit, urlunsplit
 from dateutil.parser import parse as parse_dt
 
 
@@ -97,243 +96,36 @@ latest_route_meta = {
 client_routes = {}
 client_routes_lock = Lock()
 
-# API security/rate-limit state for internet-exposed route/state endpoints.
-api_rate_limit_lock = Lock()
-api_rate_limit_buckets = {}
-# Every distinct (client_ip, bucket_name) pair ever seen gets its own entry
-# above, which otherwise never gets cleaned up. Periodically sweep out buckets
-# that have gone quiet so a long-running server doesn't accumulate one forever
-# per visitor. Counter/threshold are only ever touched under api_rate_limit_lock.
-_rate_limit_calls_since_sweep = 0
-_RATE_LIMIT_SWEEP_INTERVAL = 500
-# A bucket's deque always ends non-empty after _consume_rate_limit touches it
-# (the trim step is immediately followed by either an append or a refusal
-# that leaves >=1 entry) - so "is this bucket empty" never actually happens
-# and can't be used to detect an abandoned one. Instead, treat a bucket whose
-# *most recent* recorded request is older than this as abandoned, regardless
-# of its own (possibly much shorter) configured window.
-_RATE_LIMIT_BUCKET_STALE_S = 3600
-
-
-def _bool_from_env(value, default=False):
-    if value is None:
-        return default
-    text = str(value).strip().lower()
-    if text in ("1", "true", "yes", "on"):
-        return True
-    if text in ("0", "false", "no", "off"):
-        return False
-    return default
-
-
-def _int_from_env(value, default_value):
-    try:
-        parsed = int(value)
-        return parsed if parsed > 0 else default_value
-    except Exception:
-        return default_value
-
-
-def _trust_proxy_headers():
-    # Only honour X-Forwarded-For when explicitly enabled (i.e. the server is
-    # actually behind a trusted reverse proxy). Otherwise a client can spoof the
-    # header to appear on a private network (bypassing auth) or to evade the
-    # per-IP rate limiter.
-    return str(os.environ.get("CHASEMAPPER_TRUST_PROXY", "")).strip().lower() in (
-        "1",
-        "true",
-        "yes",
-        "on",
-    )
-
-
-def _get_client_ip():
-    # Prefer the proxy-forwarded source only when proxy headers are trusted.
-    if _trust_proxy_headers():
-        fwd = flask.request.headers.get("X-Forwarded-For", "")
-        if fwd:
-            return fwd.split(",")[0].strip()
-    return (flask.request.remote_addr or "").strip()
-
-
-def _is_private_ip(ip_text):
-    try:
-        ip_obj = ipaddress.ip_address(ip_text)
-        return bool(ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local)
-    except Exception:
-        # Unknown/invalid addresses are treated as non-private.
-        return False
-
-
-def _get_configured_api_key():
-    # Environment variable has precedence; config fallback for deployments that
-    # prefer file-based settings.
-    env_key = os.environ.get("CHASEMAPPER_API_KEY", "").strip()
-    if env_key:
-        return env_key
-
-    try:
-        cfg_key = str(chasemapper_config.get("api_access_key", "")).strip()
-    except Exception:
-        cfg_key = ""
-    return cfg_key
-
-
-def _keys_match(provided_key, configured_key):
-    """Constant-time API key comparison. An empty/unset configured key never
-    matches anything (including an empty provided key)."""
-    if not configured_key:
-        return False
-    if not provided_key:
-        return False
-    return hmac.compare_digest(str(provided_key).encode("utf-8"), str(configured_key).encode("utf-8"))
-
-
 # Config keys that are server-side secrets and must never be sent to clients.
 # Map-tile keys (thunderforest/stadia/openaip) are deliberately NOT here - the
 # browser needs them to request tiles directly from those providers.
 _SERVER_ONLY_CONFIG_KEYS = ("aprs_api_key", "api_access_key")
 
 
+def _strip_url_credentials(url):
+    """Drop any user:password@ from a URL before it goes to a client."""
+    parts = urlsplit(url)
+    return urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+
 def _public_config():
     """Copy of chasemapper_config that is safe to send to clients (REST
     /get_config and the server_settings_update Socket.IO event)."""
-    try:
-        _cfg = dict(chasemapper_config)
-    except Exception:
-        return {}
-    for _k in _SERVER_ONLY_CONFIG_KEYS:
-        _cfg.pop(_k, None)
-    return _cfg
+    cfg = {k: v for k, v in chasemapper_config.items() if k not in _SERVER_ONLY_CONFIG_KEYS}
+    # The browser's direct-OSRM fallback must use the same server as the
+    # backend, so send the resolved URL rather than the config-file value.
+    cfg["osrm_base_url"] = _strip_url_credentials(_get_osrm_base_url())
+    return cfg
 
 
-def _auth_mode():
-    # auto: require auth only for non-private IPs when key is configured.
-    # true: require auth for all route/state endpoint requests.
-    # false: disable API-key checks.
-    return str(os.environ.get("CHASEMAPPER_REQUIRE_API_AUTH", "auto")).strip().lower()
-
-
-def _require_api_auth_for_request(client_ip, api_key):
-    mode = _auth_mode()
-    if mode in ("false", "0", "no", "off"):
-        return False
-    if mode in ("true", "1", "yes", "on"):
-        return bool(api_key)
-    # auto mode
-    if not api_key:
-        return False
-    return not _is_private_ip(client_ip)
-
-
-def _request_api_key():
-    # Header-first, query fallback.
-    header_key = (flask.request.headers.get("X-API-Key", "") or "").strip()
-    if header_key:
-        return header_key
-    query_key = (flask.request.args.get("api_key", "") or "").strip()
-    return query_key
-
-
-def _rate_limit_config_for_endpoint(path, method):
-    # Route computation is more expensive than state reads.
-    if path == "/api/route" and method == "POST":
-        default_limit = 60
-    elif path == "/api/latest_route":
-        default_limit = 240
-    elif path == "/api/mobile_state" and method == "GET":
-        default_limit = 120
-    elif path in ("/get_config", "/get_telemetry_archive", "/get_bearings"):
-        # Fetched once per page load / socket reconnect - generous enough for
-        # a flapping mobile connection, still a cap on scraping.
-        default_limit = 60
-    elif path == "/download_model":
-        # Each call can start a multi-hundred-MB GFS download.
-        default_limit = 5
-    else:
-        default_limit = 120
-
-    limit = _int_from_env(os.environ.get("CHASEMAPPER_API_RATE_LIMIT_PER_MIN"), default_limit)
-    window_s = _int_from_env(os.environ.get("CHASEMAPPER_API_RATE_LIMIT_WINDOW_S"), 60)
-    enabled = _bool_from_env(os.environ.get("CHASEMAPPER_API_RATE_LIMIT_ENABLED", "true"), default=True)
-    return enabled, limit, window_s
-
-
-def _consume_rate_limit(client_ip, bucket_name, limit, window_s):
-    global _rate_limit_calls_since_sweep
-    now = time.time()
-    bucket_key = f"{client_ip}:{bucket_name}"
-
-    with api_rate_limit_lock:
-        dq = api_rate_limit_buckets.get(bucket_key)
-        if dq is None:
-            dq = deque()
-            api_rate_limit_buckets[bucket_key] = dq
-
-        # Drop entries outside window.
-        cutoff = now - float(window_s)
-        while dq and dq[0] <= cutoff:
-            dq.popleft()
-
-        if len(dq) >= limit:
-            retry_after = int(max(1, math.ceil((dq[0] + window_s) - now)))
-            result = (False, retry_after)
-        else:
-            dq.append(now)
-            result = (True, 0)
-
-        _rate_limit_calls_since_sweep += 1
-        if _rate_limit_calls_since_sweep >= _RATE_LIMIT_SWEEP_INTERVAL:
-            _rate_limit_calls_since_sweep = 0
-            _stale_cutoff = now - _RATE_LIMIT_BUCKET_STALE_S
-            for _key in [k for k, v in api_rate_limit_buckets.items() if not v or v[-1] <= _stale_cutoff]:
-                del api_rate_limit_buckets[_key]
-
-        return result
-
-
-#
-# Socket.IO security: connection-time auth, per-action "operator" auth for
-# destructive shared actions, and rate limiting - all reusing the exact same
-# CHASEMAPPER_API_KEY / CHASEMAPPER_REQUIRE_API_AUTH policy as the REST API
-# above, so there's a single, consistent story for "who can do what".
-#
-# Flask-SocketIO (in the default threading async mode this app runs under)
-# preserves the original handshake's Flask request context for the lifetime
-# of a connection, so flask.request.args/headers inside a `connect` handler
-# *or* any later event handler on that same connection both see the query
-# string / headers the client connected with. That means the API key only
-# needs to be supplied once, at connect time (as an `api_key` query param,
-# same as the REST endpoints accept), not repeated on every event.
-#
-
-
-def _require_socketio_connect_auth():
-    """Whether the current Socket.IO connection attempt must present a valid API key."""
-    if _testing_mode():
-        return False
-    return _require_api_auth_for_request(_get_client_ip(), _get_configured_api_key())
-
-
-def _require_operator_auth():
-    """Gate destructive/shared actions (clearing payload or car data) behind
-    the same API-key policy used to guard the connection and the REST API.
-
-    This is deliberately re-checked per-action (not just once at connect)
-    so that a key configured/rotated after a client connects still applies
-    to long-lived Socket.IO sessions without requiring a reconnect.
-    """
-    if _testing_mode():
-        return True
-    configured_key = _get_configured_api_key()
-    if not _require_api_auth_for_request(_get_client_ip(), configured_key):
-        return True
-    return _keys_match(_request_api_key(), configured_key)
+def broadcast_settings():
+    """Push the current settings to all clients."""
+    flask_emit_event("server_settings_update", _public_config())
 
 
 def _deny_operator_action(action_name):
     logging.warning(
-        "Denied '%s' from %s: missing/invalid API key.", action_name, _get_client_ip()
+        "Denied '%s' from %s: missing/invalid API key.", action_name, security.client_ip()
     )
     try:
         socketio.emit(
@@ -346,21 +138,16 @@ def _deny_operator_action(action_name):
         logging.exception("Error notifying client of denied operator action")
 
 
-def _device_position_rate_limit_config():
-    enabled = _bool_from_env(
-        os.environ.get("CHASEMAPPER_SOCKETIO_RATE_LIMIT_ENABLED", "true"), default=True
-    )
-    limit = _int_from_env(os.environ.get("CHASEMAPPER_SOCKETIO_RATE_LIMIT_PER_MIN"), 120)
-    window_s = _int_from_env(os.environ.get("CHASEMAPPER_SOCKETIO_RATE_LIMIT_WINDOW_S"), 60)
-    # Coarser backstop shared by every client_id reported from the same source
-    # IP, so one address can't dodge the per-person limit below by minting
-    # many fake client_ids. Deliberately generous relative to `limit` - it's
-    # a defense against abuse, not a cap on how many real people can
-    # legitimately share one network (e.g. a chase club on one LAN/hotspot).
-    ip_limit = _int_from_env(
-        os.environ.get("CHASEMAPPER_SOCKETIO_RATE_LIMIT_PER_IP_PER_MIN"), limit * 20
-    )
-    return enabled, limit, window_s, ip_limit
+def _require_operator_auth(action_name):
+    """Gate destructive/shared actions (clearing data, model downloads).
+
+    Re-checked per action, not just at connect, so that a key configured or
+    rotated after a client connects still applies to its long-lived session.
+    """
+    if security.request_authorised(chasemapper_config):
+        return True
+    _deny_operator_action(action_name)
+    return False
 
 
 # Simple presence tracking: which Socket.IO sessions are currently connected,
@@ -377,87 +164,14 @@ def _broadcast_presence():
     socketio.emit("presence_update", {"connected": _count}, namespace="/chasemapper")
 
 
-# Tracks which Socket.IO session ("sid") currently "owns" each independently
-# -tracked chase-car client_id, so one browser can't spoof another's live
-# position by reusing/guessing their client_id while that browser is still
-# actively connected. A client_id is free to be (re)claimed by any sid once
-# its previous owner disconnects (see the `disconnect` handler below).
-# A lease, not a permanent lock: an owner that stops sending device_position
-# updates for longer than this is assumed to be a dead connection (network
-# drop that Socket.IO's own ping-timeout hasn't noticed yet - realistic on a
-# flaky cell connection in a moving car) and a reconnecting client with the
-# same client_id is allowed to take back over, rather than being locked out
-# until Socket.IO's ping-timeout eventually fires the `disconnect` event.
-CLIENT_CAR_OWNERSHIP_GRACE_S = 20.0
-
-client_car_owners = {}  # client_id -> (sid, last_seen_monotonic)
-client_car_owners_by_sid = {}  # sid -> set of client_ids
-client_car_owners_lock = Lock()
-
-
-# Prefix of the synthetic "sid" that POST /api/device_position claims ownership
-# under (there's no Socket.IO session for a plain HTTP request).
-REST_OWNER_SID_PREFIX = "rest:"
-
-
-def _is_rest_owner_sid(sid):
-    return isinstance(sid, str) and sid.startswith(REST_OWNER_SID_PREFIX)
-
-
-def _claim_client_car_ownership(client_id, sid):
-    """Return True if `sid` is allowed to act as `client_id` right now.
-
-    The REST transport (POST /api/device_position, used by the mobile app's
-    background location task) is only a fallback for when the app's live
-    socket isn't usable, so a real socket connection always takes over a lease
-    held by a REST owner - otherwise a device returning to the foreground would
-    have its own socket updates rejected for up to the grace period. A REST
-    claimant still yields to an active (within-grace) socket owner.
-    """
-    with client_car_owners_lock:
-        _owner = client_car_owners.get(client_id)
-        if _owner is not None:
-            _owner_sid, _last_seen = _owner
-            _socket_takes_over_rest = _is_rest_owner_sid(_owner_sid) and not _is_rest_owner_sid(sid)
-            if (
-                _owner_sid != sid
-                and not _socket_takes_over_rest
-                and (time.monotonic() - _last_seen) < CLIENT_CAR_OWNERSHIP_GRACE_S
-            ):
-                return False
-            if _owner_sid != sid:
-                # Stale lease (owner gone quiet past the grace period), or a socket
-                # superseding a REST owner - release it from its old sid's
-                # bookkeeping before handing it to the new one.
-                _old_owned = client_car_owners_by_sid.get(_owner_sid)
-                if _old_owned is not None:
-                    _old_owned.discard(client_id)
-                    if not _old_owned:
-                        client_car_owners_by_sid.pop(_owner_sid, None)
-        client_car_owners[client_id] = (sid, time.monotonic())
-        client_car_owners_by_sid.setdefault(sid, set()).add(client_id)
-        return True
-
-
-def _release_client_car_ownership(sid):
-    with client_car_owners_lock:
-        _owned = client_car_owners_by_sid.pop(sid, None)
-        if not _owned:
-            return
-        for _client_id in _owned:
-            _owner = client_car_owners.get(_client_id)
-            if _owner is not None and _owner[0] == sid:
-                client_car_owners.pop(_client_id, None)
-
-
 @socketio.on("connect", namespace="/chasemapper")
 def handle_socketio_connect(auth=None):
     """Reject the Socket.IO connection outright if an API key is configured
     and required for this client's IP (mirrors the REST API's policy)."""
-    if _require_socketio_connect_auth() and not _keys_match(_request_api_key(), _get_configured_api_key()):
+    if not security.request_authorised(chasemapper_config):
         logging.warning(
             "Rejected Socket.IO connection from %s: missing/invalid API key.",
-            _get_client_ip(),
+            security.client_ip(),
         )
         raise ConnectionRefusedError("unauthorized")
 
@@ -469,7 +183,7 @@ def handle_socketio_connect(auth=None):
 @socketio.on("disconnect", namespace="/chasemapper")
 def handle_socketio_disconnect():
     try:
-        _release_client_car_ownership(flask.request.sid)
+        security.release_car_ownership(flask.request.sid)
     except Exception:
         logging.exception("Error releasing client car ownership on disconnect")
 
@@ -480,63 +194,7 @@ def handle_socketio_disconnect():
 
 @app.before_request
 def enforce_api_endpoint_security():
-    # Guard only external route/state API surfaces.
-    guarded_paths = {
-        "/api/route",
-        "/api/latest_route",
-        "/api/mobile_state",
-        "/api/device_position",
-        # State/config reads used by the web UI and mobile app on load and on
-        # every reconnect - these expose full flight/bearing data and server
-        # config, so they follow the same key policy as the API above.
-        "/get_config",
-        "/get_telemetry_archive",
-        "/get_bearings",
-        # Triggers a (large) weather-model download on the server.
-        "/download_model",
-    }
-
-    path = flask.request.path or ""
-    method = flask.request.method or ""
-    if path not in guarded_paths:
-        return None
-
-    # Skip auth/rate-limit in testing mode to keep test fixtures simple.
-    if _testing_mode():
-        return None
-
-    client_ip = _get_client_ip() or "unknown"
-
-    # API-key auth (policy driven).
-    configured_key = _get_configured_api_key()
-    if _require_api_auth_for_request(client_ip, configured_key):
-        req_key = _request_api_key()
-        if not _keys_match(req_key, configured_key):
-            return flask.jsonify({"error": "unauthorized"}), 401
-
-    # /api/device_position does its own per-(IP, client_id) rate limiting
-    # inside the route handler (see _device_position_rate_limit_config),
-    # mirroring the `device_position` Socket.IO event - skip the coarser
-    # per-IP-per-path limit below for that one path so multiple client_ids
-    # sharing one IP (e.g. a chase club on one hotspot) don't throttle each
-    # other out of a single shared bucket.
-    if path == "/api/device_position":
-        return None
-
-    # Per-IP rate limiting.
-    rl_enabled, rl_limit, rl_window_s = _rate_limit_config_for_endpoint(path, method)
-    if rl_enabled:
-        ok, retry_after_s = _consume_rate_limit(client_ip, f"{method}:{path}", rl_limit, rl_window_s)
-        if not ok:
-            resp = flask.jsonify({
-                "error": "rate limit exceeded",
-                "retry_after_s": retry_after_s,
-            })
-            resp.status_code = 429
-            resp.headers["Retry-After"] = str(retry_after_s)
-            return resp
-
-    return None
+    return security.check_endpoint(chasemapper_config)
 
 
 def _utc_now_iso():
@@ -649,13 +307,12 @@ def _get_osrm_base_url():
     The env var wins (same precedence as CHASEMAPPER_API_KEY) so a Docker
     deployment can override the config file without editing it.
     """
-    env_url = (os.environ.get("CHASEMAPPER_OSRM_BASE_URL", "") or "").strip()
-    try:
-        cfg_url = (chasemapper_config.get("osrm_base_url", "") or "").strip()
-    except Exception:
-        cfg_url = ""
-    base_url = (env_url or cfg_url or OSRM_PUBLIC_DEMO_URL).strip().rstrip("/")
-    return base_url
+    base_url = (
+        os.environ.get("CHASEMAPPER_OSRM_BASE_URL", "").strip()
+        or (chasemapper_config.get("osrm_base_url") or "").strip()
+        or OSRM_PUBLIC_DEMO_URL
+    )
+    return base_url.rstrip("/")
 
 
 def _fetch_osrm_route(start_lat, start_lon, end_lat, end_lon, timeout_s=8.0):
@@ -683,7 +340,8 @@ def _fetch_osrm_route(start_lat, start_lon, end_lat, end_lon, timeout_s=8.0):
     routes = data.get("routes", []) if isinstance(data, dict) else []
     if not routes:
         raise ValueError("No routes returned by OSRM")
-    return routes, base_url
+    # The second value is reported to clients as provider_base.
+    return routes, _strip_url_credentials(base_url)
 
 
 def _normalize_osrm_steps(route):
@@ -1092,16 +750,6 @@ def flask_get_server_time():
     return json.dumps(time.time())
 
 
-def _testing_mode():
-    """Return True when the app is running in testing mode.
-
-    Tests should set the environment variable `CHASEMAPPER_TESTING=1` to enable
-    test-only endpoints and to disable background listeners when the server is
-    launched from tests.
-    """
-    return os.environ.get("CHASEMAPPER_TESTING", "").lower() in ("1", "true", "yes")
-
-
 @app.route('/test/state')
 def flask_test_state():
     """Return a small JSON snapshot of server state for GUI/integration tests.
@@ -1109,7 +757,7 @@ def flask_test_state():
     This endpoint is only available when `CHASEMAPPER_TESTING=1` to avoid
     exposing internal state in production.
     """
-    if not _testing_mode():
+    if not security.testing_mode():
         flask.abort(404)
 
     # Provide a minimal serialisable view of current payloads and config.
@@ -1380,62 +1028,63 @@ def api_mobile_state():
     return flask.jsonify(response), 200
 
 
+def _ingest_device_position(data, socket_sid=None):
+    """Handle a position report from either transport.
+
+    With a `client_id` (a per-browser id, persisted in localStorage) the
+    position is tracked independently for that client, so several people can
+    each have their own live position - see handle_client_car_position() - and
+    an ownership lease stops one connection spoofing another's identity.
+    Without one it updates the primary chase car position.
+
+    `socket_sid` is None for REST, which claims ownership under a synthetic,
+    per-client_id-stable sid so repeated calls from one device don't fight each
+    other.
+
+    Returns (result, retry_after_s), where result is "ok", "rate_limited" or
+    "not_owner".
+    """
+    client_id = data.get("client_id") if isinstance(data, dict) else None
+
+    retry_after_s = security.consume_device_position_rate_limit(client_id)
+    if retry_after_s:
+        return "rate_limited", retry_after_s
+
+    if not client_id:
+        udp_listener_car_callback(data)
+        return "ok", 0
+
+    sid = socket_sid or f"{security.REST_OWNER_SID_PREFIX}{client_id}"
+    if not security.claim_car_ownership(client_id, sid):
+        logging.warning(
+            "Rejected %sdevice_position for client_id=%s from %s: owned by another active connection.",
+            "" if socket_sid else "REST ",
+            client_id,
+            security.client_ip(),
+        )
+        return "not_owner", 0
+
+    handle_client_car_position(client_id, data.get("name") or client_id, data)
+    return "ok", 0
+
+
 @app.route('/api/device_position', methods=['POST'])
 def api_device_position():
     """REST equivalent of the `device_position` Socket.IO event, for mobile
-    clients reporting a position update from a background location task
-    (see mobile/src/location/backgroundLocationTask.ts) where no live
-    Socket.IO connection can be relied on to still be open. Reuses the exact
-    same rate-limiting, ownership-claim and position-handling logic as the
-    socket event (see device_position_update below) so both transports
-    behave identically and other connected clients see the update either way.
+    clients reporting a position from a background location task (see
+    mobile/src/location/backgroundLocationTask.ts), where no live Socket.IO
+    connection can be relied on to still be open.
     """
     try:
         data = flask.request.get_json(silent=True)
         if not isinstance(data, dict):
             return flask.jsonify({"error": "invalid request body"}), 400
 
-        _client_id = data.get("client_id")
-
-        _rl_enabled, _rl_limit, _rl_window_s, _rl_ip_limit = _device_position_rate_limit_config()
-        if _rl_enabled and not _testing_mode():
-            _client_ip = _get_client_ip()
-            _ok_ip, _retry_ip = _consume_rate_limit(
-                _client_ip, "device_position:ip", _rl_ip_limit, _rl_window_s
-            )
-            if not _ok_ip:
-                return flask.jsonify({"error": "rate limit exceeded", "retry_after_s": _retry_ip}), 429
-            _ok, _retry = _consume_rate_limit(
-                _client_ip,
-                f"device_position:{_client_id or 'primary'}",
-                _rl_limit,
-                _rl_window_s,
-            )
-            if not _ok:
-                return flask.jsonify({"error": "rate limit exceeded", "retry_after_s": _retry}), 429
-
-        if _client_id:
-            # No Socket.IO session id exists for a plain HTTP request - anchor
-            # the ownership lease to a synthetic, per-client_id-stable id
-            # instead, so repeated REST calls from the same device don't
-            # fight each other for ownership. This still competes fairly
-            # against a real, concurrently-active socket connection sending
-            # the same client_id (e.g. while the app is foregrounded) via the
-            # same last-seen-within-grace-period rule _claim_client_car_ownership
-            # already applies.
-            _sid = f"rest:{_client_id}"
-            if not _claim_client_car_ownership(_client_id, _sid):
-                logging.warning(
-                    "Rejected REST device_position for client_id=%s from %s: owned by another active connection.",
-                    _client_id,
-                    _get_client_ip(),
-                )
-                return flask.jsonify({"error": "owned by another active connection"}), 409
-            _name = data.get("name") or _client_id
-            handle_client_car_position(_client_id, _name, data)
-        else:
-            udp_listener_car_callback(data)
-
+        result, retry_after_s = _ingest_device_position(data)
+        if result == "rate_limited":
+            return flask.jsonify({"error": "rate limit exceeded", "retry_after_s": retry_after_s}), 429
+        if result == "not_owner":
+            return flask.jsonify({"error": "owned by another active connection"}), 409
         return flask.jsonify({"ok": True}), 200
     except Exception:
         logging.exception("Error handling REST device_position update")
@@ -1702,7 +1351,7 @@ def client_settings_update(data):
         online_uploader.set_callsign(chasemapper_config["habitat_call"])
 
     # Push settings back out to all clients.
-    flask_emit_event("server_settings_update", _public_config())
+    broadcast_settings()
 
 
 @socketio.on("aprs_callsign_add", namespace="/chasemapper")
@@ -1716,7 +1365,7 @@ def aprs_callsign_add(data):
         return
 
     logging.info("APRS callsign added on server: %s", callsign)
-    flask_emit_event("server_settings_update", _public_config())
+    broadcast_settings()
 
     def _bootstrap() -> None:
         try:
@@ -1743,7 +1392,7 @@ def aprs_callsign_remove(data):
     _remaining = chasemapper_config.get("aprs_callsigns", [])
     _start_aprs_tracker_for_callsigns(_remaining)
     flask_emit_event("aprs_callsign_removed", {"callsign": callsign})
-    flask_emit_event("server_settings_update", _public_config())
+    broadcast_settings()
 
 
 @socketio.on("aprs_prediction_override_update", namespace="/chasemapper")
@@ -1782,7 +1431,7 @@ def aprs_prediction_override_update(data):
     _save_aprs_prediction_overrides()
     logging.info("APRS prediction override updated on server for %s", callsign)
     trigger_prediction_async("APRS prediction overrides updated")
-    flask_emit_event("server_settings_update", _public_config())
+    broadcast_settings()
 
 
 @socketio.on('client_request_prediction', namespace='/chasemapper')
@@ -2405,7 +2054,7 @@ def initPredictor():
             predictor_thread = Thread(target=predictorThread, daemon=True)
             predictor_thread.start()
 
-    flask_emit_event("server_settings_update", _public_config())
+    broadcast_settings()
 
 
 def model_download_finished(result):
@@ -2420,46 +2069,41 @@ def model_download_finished(result):
         flask_emit_event("predictor_model_update", {"model": result})
 
 
+def _start_model_download(on_start=None):
+    """Run the configured model download command and return its status.
+
+    `on_start` is called just before the command is spawned.
+    """
+    if pred_settings["pred_model_download"] == "none":
+        logging.info("No GFS model download command specified.")
+        return "No model download cmd."
+
+    if on_start:
+        on_start()
+    return predictor_spawn_download(pred_settings["pred_model_download"], model_download_finished)
+
+
 @socketio.on("download_model", namespace="/chasemapper")
 def download_new_model(data):
     """ Trigger a download of a new weather model """
-    global pred_settings, model_download_running
-    # Don't action anything if there is a model download already running
-
     # A model download can pull hundreds of MB (e.g. over a phone hotspot), so
     # it's gated like the other shared operator actions.
-    if not _require_operator_auth():
-        _deny_operator_action("download_model")
+    if not _require_operator_auth("download_model"):
         return
 
     logging.info("Web Client Initiated request for new predictor data.")
 
-    if pred_settings["pred_model_download"] == "none":
-        logging.info("No GFS model download command specified.")
-        flask_emit_event("predictor_model_update", {"model": "No model download cmd."})
-        return
-    else:
-        _model_cmd = pred_settings["pred_model_download"]
-        flask_emit_event("predictor_model_update", {"model": "Downloading Model."})
+    def _report(status):
+        flask_emit_event("predictor_model_update", {"model": status})
 
-        _status = predictor_spawn_download(_model_cmd, model_download_finished)
-        flask_emit_event("predictor_model_update", {"model": _status})
+    _report(_start_model_download(on_start=lambda: _report("Downloading Model.")))
 
 
 @app.route("/download_model")
 def download_new_model_2():
     """ Trigger a download of a new weather model via a GET request """
-    global pred_settings, model_download_running
-
     logging.info("Web Client Initiated request for new predictor data via /download_model.")
-
-    if pred_settings["pred_model_download"] == "none":
-        logging.info("No GFS model download command specified.")
-        return "No model download cmd."
-    else:
-        _model_cmd = pred_settings["pred_model_download"]
-        _status = predictor_spawn_download(_model_cmd, model_download_finished)
-        return _status
+    return _start_model_download()
 
 
 # Data Clearing Functions
@@ -2467,8 +2111,7 @@ def download_new_model_2():
 def clear_payload_data(data):
     """ Clear the payload data store """
     global current_payloads, current_payload_tracks
-    if not _require_operator_auth():
-        _deny_operator_action("payload_data_clear")
+    if not _require_operator_auth("payload_data_clear"):
         return
     logging.warning("Client requested all payload data be cleared.")
     # Wait until any current prediction has finished running.
@@ -2484,8 +2127,7 @@ def clear_payload_data(data):
 def clear_car_data(data):
     """ Clear out the car position track """
     global car_track
-    if not _require_operator_auth():
-        _deny_operator_action("car_data_clear")
+    if not _require_operator_auth("car_data_clear"):
         return
     logging.warning("Client requested all chase car data be cleared.")
     car_track = GenericTrack()
@@ -3364,63 +3006,14 @@ def profile_change(data):
     )
 
     # Update all clients with the new profile selection
-    flask_emit_event("server_settings_update", _public_config())
+    broadcast_settings()
 
 
 @socketio.on("device_position", namespace="/chasemapper")
 def device_position_update(data):
-    """ Accept a device position update from a client.
-
-    If the client supplies a `client_id` (a per-browser id, persisted in
-    localStorage), the position is tracked independently for that client -
-    see handle_client_car_position(). This lets multiple people connect and
-    each have their own live position, rather than every browser's location
-    overwriting the same shared "CAR" position.
-
-    If no client_id is supplied (older client, or a deliberately shared
-    single-operator setup), fall back to the legacy behaviour of treating it
-    as the primary chase car position.
-
-    Rate-limited per (source IP, client_id) - not just per IP - so several
-    real people sharing one network/NAT (e.g. a chase club on one hotspot)
-    don't throttle each other out of a single shared bucket. A coarser
-    per-IP backstop still catches one address minting many fake client_ids
-    to dodge that. When a client_id is supplied, also gated by an ownership
-    lease so one connection can't spoof another still-active connection's
-    identity (see _claim_client_car_ownership).
-    """
+    """ Accept a device position update from a client. """
     try:
-        _client_id = data.get("client_id") if isinstance(data, dict) else None
-
-        _rl_enabled, _rl_limit, _rl_window_s, _rl_ip_limit = _device_position_rate_limit_config()
-        if _rl_enabled and not _testing_mode():
-            _client_ip = _get_client_ip()
-            _ok_ip, _ = _consume_rate_limit(
-                _client_ip, "device_position:ip", _rl_ip_limit, _rl_window_s
-            )
-            if not _ok_ip:
-                return
-            _ok, _ = _consume_rate_limit(
-                _client_ip,
-                f"device_position:{_client_id or 'primary'}",
-                _rl_limit,
-                _rl_window_s,
-            )
-            if not _ok:
-                return
-
-        if _client_id:
-            if not _claim_client_car_ownership(_client_id, flask.request.sid):
-                logging.warning(
-                    "Rejected device_position for client_id=%s from %s: owned by another active connection.",
-                    _client_id,
-                    _get_client_ip(),
-                )
-                return
-            _name = data.get("name") or _client_id
-            handle_client_car_position(_client_id, _name, data)
-        else:
-            udp_listener_car_callback(data)
+        _ingest_device_position(data, flask.request.sid)
     except Exception:
         logging.exception("Error handling device_position update")
 
@@ -3432,11 +3025,11 @@ def client_car_clear(data):
         _client_id = data.get("client_id") if isinstance(data, dict) else None
         if not _client_id:
             return
-        if not _claim_client_car_ownership(_client_id, flask.request.sid):
+        if not security.claim_car_ownership(_client_id, flask.request.sid):
             logging.warning(
                 "Rejected client_car_clear for client_id=%s from %s: owned by another active connection.",
                 _client_id,
-                _get_client_ip(),
+                security.client_ip(),
             )
             return
         with client_car_tracks_lock:
@@ -3525,7 +3118,7 @@ if __name__ == "__main__":
         % (chasemapper_config["flask_host"], chasemapper_config["flask_port"])
     )
 
-    if not _get_configured_api_key() and chasemapper_config["flask_host"] not in ("127.0.0.1", "localhost", "::1"):
+    if not security.configured_api_key(chasemapper_config) and chasemapper_config["flask_host"] not in ("127.0.0.1", "localhost", "::1"):
         logging.warning(
             "=====================================================================\n"
             "  chasemapper is starting with NO API KEY configured and is bound to\n"

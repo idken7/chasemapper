@@ -15,6 +15,8 @@ global.$ = global.jQuery = require('jquery');
 
 // renderRoutePanel() calls escapeHtml() (utils.js) for the callsign/turn text.
 loadScript('utils.js');
+// Provides chasemapperAuthHeaders() for requests to this server.
+loadScript('auth.js');
 loadScript('chase_routing.js');
 
 // Resolves after a handful of real microtask ticks, enough to drain the
@@ -75,6 +77,7 @@ describe('fetchOsrmRoute', () => {
   beforeEach(() => {
     document.body.innerHTML = '';
     global.showChaseRouteOnCesium = jest.fn();
+    global.chase_config = { osrm_base_url: 'http://osrm.test:5000' };
 
     pendingFetches = [];
     global.fetch = jest.fn((url) => {
@@ -135,7 +138,7 @@ describe('fetchOsrmRoute', () => {
     await flushMicrotasks();
 
     // No OSRM-fallback fetch for the superseded call 1.
-    expect(pendingFetches.some((f) => f.url.includes('router.project-osrm.org'))).toBe(false);
+    expect(pendingFetches.some((f) => f.url.startsWith('http://osrm.test:5000'))).toBe(false);
   });
 
   test('an in-flight (not yet superseded) call still falls back to OSRM on backend failure', async () => {
@@ -149,12 +152,25 @@ describe('fetchOsrmRoute', () => {
     call.reject(new Error('simulated backend failure'));
     await flushMicrotasks();
 
-    const fallback = takeNextFetch((url) => url.includes('router.project-osrm.org'));
+    const fallback = takeNextFetch((url) => url.startsWith('http://osrm.test:5000/route/v1/driving/1,1;2,2?'));
     fallback.resolve(jsonResponse({ routes: [osrmRoute([[1, 1], [2, 2]])] }));
     await flushMicrotasks();
 
     expect(showChaseRouteOnCesium).toHaveBeenCalledTimes(1);
     expect(showChaseRouteOnCesium.mock.calls[0][0]).toEqual([[1, 1], [2, 2]]);
+    warnSpy.mockRestore();
+  });
+
+  test('without a server-provided OSRM URL there is no direct fallback', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    global.chase_config = {};
+
+    window.fetchOsrmRoute(1, 1, 2, 2);
+    takeNextRouteFetch().reject(new Error('simulated backend failure'));
+    await flushMicrotasks();
+
+    expect(pendingFetches).toEqual([]);
+    expect(showChaseRouteOnCesium).not.toHaveBeenCalled();
     warnSpy.mockRestore();
   });
 

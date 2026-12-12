@@ -40,11 +40,8 @@ export interface BalloonTrack {
 interface TelemetryState {
   primaryCar: CarState | null;
   ownCar: TelemetryEventCar | null;
-  otherCars: Record<string, TelemetryEventCar>;
-  // When each entry in otherCars was last heard from (Date.now() ms), keyed the
-  // same way - kept separate so otherCars stays the plain server payload that
-  // TrackScreen renders.
-  otherCarsSeenAt: Record<string, number>;
+  // seenAt is when each car was last heard from (Date.now() ms).
+  otherCars: Record<string, TelemetryEventCar & { seenAt: number }>;
   balloons: Record<string, BalloonTrack>;
   target: TargetState | null;
   followedCallsign: string | null;
@@ -84,7 +81,6 @@ export const useTelemetryStore = create<TelemetryState>((set, get) => ({
   primaryCar: null,
   ownCar: null,
   otherCars: {},
-  otherCarsSeenAt: {},
   balloons: {},
   target: null,
   followedCallsign: null,
@@ -103,8 +99,7 @@ export const useTelemetryStore = create<TelemetryState>((set, get) => ({
       } else if (event.car_id) {
         const carId = event.car_id;
         set((state) => ({
-          otherCars: { ...state.otherCars, [carId]: event },
-          otherCarsSeenAt: { ...state.otherCarsSeenAt, [carId]: Date.now() },
+          otherCars: { ...state.otherCars, [carId]: { ...event, seenAt: Date.now() } },
         }));
       } else {
         // Legacy primary hardware car, echoed back over the socket rather than mobile_state.
@@ -201,23 +196,13 @@ export const useTelemetryStore = create<TelemetryState>((set, get) => ({
 
   clearPrimaryCar: () => set({ primaryCar: null }),
 
-  clearOtherCars: () => set({ otherCars: {}, otherCarsSeenAt: {} }),
+  clearOtherCars: () => set({ otherCars: {} }),
 
   pruneStaleCars: (nowMs) =>
     set((state) => {
-      const staleIds = Object.keys(state.otherCars).filter((carId) => {
-        const seenAt = state.otherCarsSeenAt[carId];
-        // No timestamp should never happen (handleTelemetryEvent always records
-        // one), but treat it as stale rather than letting it live forever.
-        return seenAt === undefined || nowMs - seenAt > CHASE_VEHICLE_STALE_MS;
-      });
-      if (staleIds.length === 0) return state;
-      const otherCars = { ...state.otherCars };
-      const otherCarsSeenAt = { ...state.otherCarsSeenAt };
-      for (const carId of staleIds) {
-        delete otherCars[carId];
-        delete otherCarsSeenAt[carId];
-      }
-      return { otherCars, otherCarsSeenAt };
+      const entries = Object.entries(state.otherCars);
+      const fresh = entries.filter(([, car]) => nowMs - car.seenAt <= CHASE_VEHICLE_STALE_MS);
+      if (fresh.length === entries.length) return state;
+      return { otherCars: Object.fromEntries(fresh) };
     }),
 }));

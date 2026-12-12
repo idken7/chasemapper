@@ -1536,7 +1536,7 @@ function serverSettingsUpdate(data){
     if (typeof populateCesiumMapModeSelect === 'function') {
         populateCesiumMapModeSelect();
     }
-    setButtonGroupValue('#cameraAngleGroup', (typeof getStored2DMode === 'function' && getStored2DMode()) ? '2d' : '3d', 'value');
+    setButtonGroupValue('#cameraAngleGroup', (typeof get2DMode === 'function' && get2DMode()) ? '2d' : '3d', 'value');
     
     // Chase Car Speedometer
     $('#showCarSpeed').prop('checked', chase_config.chase_car_speed);
@@ -1857,24 +1857,6 @@ $(document).on('click', '.aprs-item', function(e){
     openAprsCallsignSummaryModal(cs);
 });
 
-$(document).on('input change', '#cesiumCameraSliderInput', function(){
-    var pitch = parseFloat($(this).val());
-    if (isNaN(pitch)) {
-        return;
-    }
-    if (typeof setCesiumCameraPitch === 'function') {
-        setCesiumCameraPitch(pitch);
-    }
-});
-
-$(document).on('click', '#cesiumCameraSliderCloseBtn', function(e){
-    e = e || window.event;
-    if (e.preventDefault) e.preventDefault();
-    if (typeof hideCesiumCameraSlider === 'function') {
-        hideCesiumCameraSlider();
-    }
-});
-
 $(document).on('click', '#aprsPredictionModalCancelBtn, [data-aprs-prediction-close="true"]', function(){
     closeAprsPredictionSettingsModal();
 });
@@ -2116,46 +2098,3 @@ window.setInterval(function(){
         }
     }
 }, 2000);
-
-// ===== Panel height (fixed, dependent on viewport size) =====
-(function() {
-    function computeOpenHeight(panelId) {
-        // The Log/Settings panels hang below the fixed top bar, so the open
-        // height is "viewport height minus the top bar's own height minus a
-        // small top gap minus a matching bottom margin" — see the panels'
-        // `top`/`bottom` offsets in chasemapper.css. There's no drag-to-resize;
-        // this is always the panel's full height.
-        var topbar = document.getElementById('topbar');
-        var topOffset = topbar ? Math.max(0, topbar.getBoundingClientRect().bottom) : 56;
-        var topGap = 12;
-        var bottomMargin = 24;
-
-        // The Log panel reserves extra space above the mobile bottom tab bar
-        // (see the `.log-panel { bottom: 76px; }` mobile override in
-        // chasemapper.css, under the same `max-width: 720px` breakpoint as the
-        // tab bar itself) - match that here, otherwise the panel is sized too
-        // tall on mobile and its header ends up pushed off the top of the screen.
-        if (panelId === 'logPanel' && window.innerWidth <= 720) {
-            bottomMargin = 76;
-        }
-
-        return Math.max(180, Math.floor(window.innerHeight - topOffset - topGap - bottomMargin));
-    }
-
-    window.getSettingsPanelOpenHeight = computeOpenHeight;
-
-    function reapplyOpenPanelHeight() {
-        if (typeof window.setDockPanelHeight !== 'function') {
-            return;
-        }
-
-        ['settingsPanel', 'logPanel'].forEach(function(id) {
-            var panel = document.getElementById(id);
-            if (panel && panel.classList.contains('panel-open')) {
-                window.setDockPanelHeight(computeOpenHeight(id), id);
-            }
-        });
-    }
-
-    window.addEventListener('resize', reapplyOpenPanelHeight);
-})();

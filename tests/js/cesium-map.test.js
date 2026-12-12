@@ -49,47 +49,64 @@ describe('isCesiumActive', () => {
   });
 });
 
-describe('getStored2DMode', () => {
-  afterEach(() => {
+describe('2D/3D camera mode', () => {
+  const KEY = 'chasemapper_cesium_camera';
+  const stored = () => JSON.parse(localStorage.getItem(KEY));
+  const reload = (camera) => {
+    if (camera) {
+      localStorage.setItem(KEY, JSON.stringify(camera));
+    }
+    loadScript('cesium-map.js');
+  };
+
+  beforeEach(() => {
     localStorage.clear();
+    reload();
   });
 
   test('is exported on window, matching how settings.js/index.html call it', () => {
-    // settings.js and index.html guard the persisted-mode restore with
-    // `typeof getStored2DMode === 'function' && getStored2DMode()` - this
+    // Both guard with `typeof get2DMode === 'function' && get2DMode()` - this
     // only protects them if the export actually exists.
-    expect(typeof window.getStored2DMode).toBe('function');
-    expect(window.getStored2DMode).toBe(getStored2DMode);
+    expect(window.get2DMode).toBe(get2DMode);
   });
 
-  test('reflects the value persisted by set2DMode/set3DMode across a reload', () => {
+  test('defaults to 3D', () => {
+    expect(get2DMode()).toBe(false);
+  });
+
+  test('set2DMode is top-down and set3DMode is -35, both before any viewer exists', () => {
     set2DMode();
-    expect(getStored2DMode()).toBe(true);
+    expect(get2DMode()).toBe(true);
+    expect(stored().pitch).toBe(-90);
 
     set3DMode();
-    expect(getStored2DMode()).toBe(false);
-  });
-});
-
-describe('setCesiumCameraPitch', () => {
-  test('is exported on window, matching how the camera-angle slider calls it', () => {
-    expect(typeof window.setCesiumCameraPitch).toBe('function');
-    expect(typeof window.getCesiumCameraState).toBe('function');
+    expect(get2DMode()).toBe(false);
+    expect(stored().pitch).toBe(-35);
   });
 
-  test('updates the stored pitch and returns it', () => {
-    expect(setCesiumCameraPitch(-25)).toBe(-25);
-    expect(getCesiumCameraState().pitch).toBe(-25);
+  test('the choice survives a reload', () => {
+    set2DMode();
+    reload();
+    expect(get2DMode()).toBe(true);
+
+    set3DMode();
+    reload();
+    expect(get2DMode()).toBe(false);
   });
 
-  test('clamps to the allowed range instead of storing an out-of-range pitch', () => {
-    expect(setCesiumCameraPitch(10)).toBe(-5);
-    expect(setCesiumCameraPitch(-120)).toBe(-89);
+  test('restores a saved 3D angle and heading, and keeps the heading across mode changes', () => {
+    reload({heading: 354, pitch: -55, range: 9000});
+    expect(get2DMode()).toBe(false);
+
+    zoomCesiumViewIn(); // no viewer: just re-persists the current state
+    expect(stored()).toEqual({heading: 354, pitch: -55, range: 9000});
+
+    set2DMode();
+    expect(stored()).toEqual({heading: 354, pitch: -90, range: 9000});
   });
 
-  test('works with no viewer yet (cancelling camera motion must not throw before Cesium loads)', () => {
-    applyCesiumMapViewState(false);
-    expect(() => setCesiumCameraPitch(-40)).not.toThrow();
-    expect(getCesiumCameraState().pitch).toBe(-40);
+  test('treats a saved pitch of -89 (how older versions could leave 2D) as 2D', () => {
+    reload({heading: 0, pitch: -89, range: 7500});
+    expect(get2DMode()).toBe(true);
   });
 });

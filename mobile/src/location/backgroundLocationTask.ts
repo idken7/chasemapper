@@ -11,6 +11,17 @@ export const BACKGROUND_LOCATION_TASK_NAME = 'chasemapper-background-location';
 let lastPostAtMs = 0;
 
 /**
+ * Whether a task error is iOS's kCLErrorLocationUnknown (code 0): no fix right
+ * now (tunnel, garage, indoors). Apple documents it as transient - Core Location
+ * keeps trying - so it isn't worth alarming the user with a raw error string.
+ */
+export function isTransientLocationError(error: { message?: string; code?: unknown } | null): boolean {
+  if (!error) return false;
+  const message = error.message ?? '';
+  return message.includes('kCLErrorDomain') && /Code=0\b/.test(message);
+}
+
+/**
  * Whether a background fix should be POSTed. Two rules:
  * - Only while the live socket is down. iOS keeps the app (and its socket)
  *   running in the background while location updates are active, and
@@ -20,12 +31,6 @@ let lastPostAtMs = 0;
  *   task's timeInterval and delivers a fix every distanceInterval metres, which
  *   at highway speed would exceed the server's per-car rate limit.
  */
-export function isTransientLocationError(error: { message?: string; code?: unknown } | null): boolean {
-  if (!error) return false;
-  const message = error.message ?? '';
-  return message.includes('kCLErrorDomain') && /Code=0\b/.test(message);
-}
-
 export function shouldPostBackgroundPosition(
   connectionStatus: ConnectionStatus,
   nowMs: number,
@@ -53,9 +58,6 @@ TaskManager.defineTask<{ locations?: Location.LocationObject[] } | null>(
   BACKGROUND_LOCATION_TASK_NAME,
   async ({ data, error }) => {
     if (error) {
-      // kCLErrorLocationUnknown (code 0): no fix right now (tunnel, garage,
-      // indoors). Apple documents it as transient - Core Location keeps trying -
-      // so it isn't worth alarming the user with a raw error string.
       if (isTransientLocationError(error)) return;
       useLocationShareStore.getState().setError(error.message);
       return;
@@ -100,7 +102,25 @@ TaskManager.defineTask<{ locations?: Location.LocationObject[] } | null>(
   }
 );
 
-export async function startBackgroundLocationTracking(): Promise<void> {
+// Start and stop run one at a time, in call order. Otherwise a stop requested
+// while a start is still in flight sees nothing running and leaves GPS on.
+let trackingQueue: Promise<void> = Promise.resolve();
+
+function enqueueTrackingChange(change: () => Promise<void>): Promise<void> {
+  const result = trackingQueue.then(change);
+  trackingQueue = result.catch(() => {});
+  return result;
+}
+
+export function startBackgroundLocationTracking(): Promise<void> {
+  return enqueueTrackingChange(startNow);
+}
+
+export function stopBackgroundLocationTracking(): Promise<void> {
+  return enqueueTrackingChange(stopNow);
+}
+
+async function startNow(): Promise<void> {
   const alreadyStarted = await Location.hasStartedLocationUpdatesAsync(
     BACKGROUND_LOCATION_TASK_NAME
   ).catch(() => false);
@@ -118,7 +138,7 @@ export async function startBackgroundLocationTracking(): Promise<void> {
   });
 }
 
-export async function stopBackgroundLocationTracking(): Promise<void> {
+async function stopNow(): Promise<void> {
   const started = await Location.hasStartedLocationUpdatesAsync(
     BACKGROUND_LOCATION_TASK_NAME
   ).catch(() => false);

@@ -140,7 +140,7 @@ describe('telemetryStore other-chaser car lifecycle', () => {
   beforeEach(() => {
     jest.useFakeTimers();
     jest.setSystemTime(T0);
-    useTelemetryStore.setState({ ownCar: null, primaryCar: null, otherCars: {}, otherCarsSeenAt: {} });
+    useTelemetryStore.setState({ ownCar: null, primaryCar: null, otherCars: {} });
   });
 
   afterEach(() => {
@@ -151,7 +151,7 @@ describe('telemetryStore other-chaser car lifecycle', () => {
     useTelemetryStore.getState().handleTelemetryEvent(makeCarEvent('car-a'), 'me');
     const state = useTelemetryStore.getState();
     expect(Object.keys(state.otherCars)).toEqual(['car-a']);
-    expect(state.otherCarsSeenAt['car-a']).toBe(T0);
+    expect(state.otherCars['car-a'].seenAt).toBe(T0);
   });
 
   test('pruneStaleCars drops only cars quiet for longer than the stale threshold', () => {
@@ -164,7 +164,6 @@ describe('telemetryStore other-chaser car lifecycle', () => {
 
     const state = useTelemetryStore.getState();
     expect(Object.keys(state.otherCars)).toEqual(['fresh-car']);
-    expect(Object.keys(state.otherCarsSeenAt)).toEqual(['fresh-car']);
   });
 
   test('a fresh update keeps a car alive past its original stale deadline', () => {
@@ -209,7 +208,6 @@ describe('telemetryStore other-chaser car lifecycle', () => {
 
     const state = useTelemetryStore.getState();
     expect(state.otherCars).toEqual({});
-    expect(state.otherCarsSeenAt).toEqual({});
     expect(state.ownCar?.car_id).toBe('me');
   });
 });

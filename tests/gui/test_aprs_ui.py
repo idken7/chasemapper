@@ -186,22 +186,19 @@ def test_aprs_add_remove_flow():
             assert home_position['hasPoint'] is True
             assert home_position['hasBillboard'] is False
 
-            # The Cesium marker interaction should reveal the camera-angle slider.
-            page.evaluate("window.showCesiumCameraSlider && window.showCesiumCameraSlider('TEST1')")
-            assert page.locator('#cesiumCameraSliderPanel').evaluate("el => el.classList.contains('is-open')") is True
-            assert page.locator('#cesiumCameraSliderTitle').text_content() == 'Camera angle: TEST1'
-            page.evaluate("window.setCesiumCameraPitch && window.setCesiumCameraPitch(-25)")
-            assert (page.locator('#cesiumCameraSliderValue').text_content() or '').strip() == '-25°'
-            assert page.evaluate("window.getCesiumCameraState && window.getCesiumCameraState().pitch") == -25
-
             # Settings panel is open here (from the light-mode check above), so
             # the Camera Angle control (Settings > Mapping) is visible - toggle
-            # it and back to confirm it flips the active button without
-            # affecting the (always-on) Cesium map container itself.
-            page.click('#cameraAngleGroup .button-select-btn[data-value="2d"]')
-            assert page.locator('#cameraAngleGroup .button-select-btn[data-value="2d"]').evaluate("el => el.classList.contains('is-active')") is True
-            page.click('#cameraAngleGroup .button-select-btn[data-value="3d"]')
-            assert page.locator('#cameraAngleGroup .button-select-btn[data-value="3d"]').evaluate("el => el.classList.contains('is-active')") is True
+            # it and back to confirm it flips the active button and moves the
+            # camera, without affecting the (always-on) Cesium map container.
+            camera_pitch = "Cesium.Math.toDegrees(window.getCesiumViewer().camera.pitch)"
+            angle_btn = lambda mode: page.locator('#cameraAngleGroup .button-select-btn[data-value="%s"]' % mode)
+            angle_active = lambda mode: angle_btn(mode).evaluate("el => el.classList.contains('is-active')")
+            angle_btn('2d').click()
+            assert angle_active('2d') is True
+            page.wait_for_function("() => %s < -89" % camera_pitch, timeout=UI_TIMEOUT_MS)
+            angle_btn('3d').click()
+            assert angle_active('3d') is True
+            page.wait_for_function("() => Math.abs(%s + 35) < 1" % camera_pitch, timeout=UI_TIMEOUT_MS)
             assert page.locator('#map').evaluate("el => el.classList.contains('map-3d-view')") is True
 
             # Regression: refreshing an existing APRS balloon entry without prediction
@@ -316,6 +313,15 @@ def test_aprs_add_remove_flow():
             assert page.locator('#destructiveConfirmModalTitle').text_content() == 'Clear Chase-Car Track'
             page.locator('#destructiveConfirmModalSubmitBtn').evaluate("el => el.click()")
             page.wait_for_selector('#destructiveConfirmModal', state='hidden', timeout=UI_TIMEOUT_MS)
+
+            # The 2D choice survives a reload: top-down camera, 2D button active.
+            angle_btn('2d').evaluate("el => el.click()")
+            page.reload()
+            page.wait_for_function("() => !!(window.getCesiumViewer && window.getCesiumViewer())", timeout=UI_TIMEOUT_MS)
+            page.wait_for_function("() => %s < -89" % camera_pitch, timeout=UI_TIMEOUT_MS)
+            page.click('#topbarSettingsBtn')
+            page.wait_for_selector('#otherSection:visible', timeout=UI_TIMEOUT_MS)
+            assert angle_active('2d') is True
 
             browser.close()
     finally:
