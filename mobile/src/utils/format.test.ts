@@ -1,4 +1,4 @@
-import { formatDistance, formatDurationS, normalizeCallsign } from './format';
+import { formatDistance, formatStepDistance, formatDurationS, normalizeCallsign } from './format';
 
 describe('formatDistance', () => {
   test('renders metric kilometers', () => {
@@ -31,5 +31,17 @@ describe('formatDurationS', () => {
 describe('normalizeCallsign', () => {
   test('trims and uppercases', () => {
     expect(normalizeCallsign('  n7hab-11 ')).toBe('N7HAB-11');
+  });
+});
+
+describe('formatStepDistance', () => {
+  it('uses small units for short maneuvers', () => {
+    expect(formatStepDistance(43, 'metric')).toBe('40m');
+    expect(formatStepDistance(43, 'imperial')).toBe('140ft');
+  });
+
+  it('uses the large unit for long ones', () => {
+    expect(formatStepDistance(2800, 'metric')).toBe('2.8km');
+    expect(formatStepDistance(2800, 'imperial')).toBe(formatDistance(2800, 'imperial'));
   });
 });

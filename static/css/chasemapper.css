@@ -468,7 +468,6 @@ body:not(.dark-theme) .cesium-measure-card .btn-secondary:focus {
 .menu-dock,
 .settings-panel,
 .log-panel {
-	transition: height var(--panel-transition-duration) ease, max-height var(--panel-transition-duration) ease, opacity var(--panel-transition-duration) ease, transform var(--panel-transition-duration) ease;
 }
 
 /* APRS list padding to separate from input */
@@ -748,9 +747,9 @@ body.side-panel-open .map-corner-top-right {
 }
 .topbar-brand-mark {
 	display: flex;
-	width: 20px;
-	height: 20px;
-	border-radius: 5px;
+	width: 28px;
+	height: 28px;
+	border-radius: 7px;
 	background: var(--cd-maize);
 	color: #0a0d16;
 	align-items: center;
@@ -787,8 +786,8 @@ body.side-panel-open .map-corner-top-right {
 	border-radius: 8px !important;
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
-	padding: 9px 16px;
+	gap: 7px;
+	padding: 8px 13px;
 	font-size: 0.76rem;
 	font-weight: 700;
 	letter-spacing: 0.02em;
@@ -798,12 +797,7 @@ body.side-panel-open .map-corner-top-right {
 	transition: transform 140ms ease, background-color 140ms ease, color 140ms ease, box-shadow 180ms ease;
 }
 .nav-pill-icon {
-	/* Narrow-viewport fallback for .nav-pill-label (see the max-width:900px
-	   rule below) - hidden on desktop so the full word is the only thing
-	   shown there. Without this, hiding the label at narrow widths left
-	   buttons with no visible content at all, collapsing the whole group
-	   down to near-invisible padding. */
-	display: none;
+	display: inline-flex;
 	flex: 0 0 auto;
 	font-size: 0.68rem;
 	font-weight: 700;
@@ -873,7 +867,6 @@ body.side-panel-open .map-corner-top-right {
 @media (max-width: 900px) {
 	.topbar-subtitle { display: none; }
 	.nav-pill-label { display: none; }
-	.nav-pill-icon { display: inline-flex; }
 	.topbar-action-btn { padding: 0.5rem 0.6rem; }
 }
 
@@ -925,12 +918,6 @@ body.side-panel-open .map-corner-top-right {
 	.log-panel { left: 10px; right: 10px; bottom: 10px; }
 }
 
-.log-panel.panel-closing {
-	opacity: 1;
-	pointer-events: auto;
-	visibility: visible;
-	transition: transform 180ms ease, opacity 140ms ease, max-height 180ms ease;
-}
 
 .log-panel.no-transitions,
 .settings-panel.no-transitions {
@@ -1022,7 +1009,6 @@ body.side-panel-open .map-corner-top-right {
 	transform: translateY(-8px);
 	width: min(440px, calc(100vw - 48px));
 	max-width: none;
-	max-height: 0;
 	flex-shrink: 1;
 	min-height: 0;
 	background: var(--glass-sheen), linear-gradient(180deg, rgba(23, 30, 44, 0.32), rgba(16, 22, 34, 0.24));
@@ -1033,9 +1019,7 @@ body.side-panel-open .map-corner-top-right {
 	opacity: 0;
 	pointer-events: none;
 	visibility: hidden;
-	transition: transform 240ms cubic-bezier(.2,.9,.2,1), opacity 180ms ease, max-height 260ms cubic-bezier(.2,.9,.2,1), box-shadow 220ms ease, border-color 220ms ease;
 	transform-origin: top right;
-	will-change: transform, opacity;
 	backface-visibility: hidden;
 	backdrop-filter: blur(36px) saturate(var(--glass-saturate));
 	-webkit-backdrop-filter: blur(36px) saturate(var(--glass-saturate));
@@ -1058,12 +1042,6 @@ body.side-panel-open .map-corner-top-right {
 	}
 }
 
-.settings-panel.panel-closing {
-	opacity: 1;
-	pointer-events: auto;
-	visibility: visible;
-	transition: transform 180ms ease, opacity 140ms ease, max-height 180ms ease;
-}
 .settings-panel-content {
 	display: flex;
 	flex-direction: column;
@@ -1405,7 +1383,7 @@ body.side-panel-open .map-corner-top-right {
 	background: rgba(255,255,255,0.12) !important;
 }
 /* Mockup's action row is text-only (no icons). */
-.settings-panel .aprs-actions-row .btn i { display: none; }
+.settings-panel .aprs-actions-row .btn .cd-icon { display: none; }
 .settings-panel .aprs-actions-row .aprs-recovery-btn {
 	background: rgba(255, 203, 5, 0.16) !important;
 	color: var(--cd-maize);
@@ -1420,9 +1398,7 @@ body.side-panel-open .map-corner-top-right {
 	border-radius: 14px;
 }
 
-/* Ensure FA icons are visible inside small buttons */
-#aprsAddBtn i { color: #fff; font-size: 14px; }
-.aprs-refresh-spinning .fa { animation: aprsRefreshSpin 0.8s linear infinite; }
+.aprs-refresh-spinning .cd-icon { animation: aprsRefreshSpin 0.8s linear infinite; }
 
 .aprs-callsign-modal-card {
 	width: min(760px, 94vw);
@@ -1483,7 +1459,7 @@ body.side-panel-open .map-corner-top-right {
 }
 
 
-.aprs-refresh-spinning .fa { animation: aprsRefreshSpin 0.8s linear infinite; }
+.aprs-refresh-spinning .cd-icon { animation: aprsRefreshSpin 0.8s linear infinite; }
 .aprs-remove-btn.btn-danger { background:#d9534f; border-color:#d43f3a; }
 .aprs-recovery-btn.btn-warning { background:#f0ad4e; border-color:#eea236; }
 
@@ -4164,27 +4140,6 @@ body.dark-theme .btn-current-location:focus {
 	display: none !important;
 }
 
-/* Smooth animations for UI interactions */
-.button-select-btn {
-	transition: all 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-.button-select-btn.is-active,
-.button-select-btn[aria-pressed="true"] {
-	animation: slideInScale 200ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-}
-
-@keyframes slideInScale {
-	from {
-		transform: scale(0.95);
-		opacity: 0.8;
-	}
-	to {
-		transform: scale(1);
-		opacity: 1;
-	}
-}
-
 body:not(.dark-theme) .settings-panel heading,
 body:not(.dark-theme) .settings-panel h4 {
 	color: #0f172a;
@@ -4202,49 +4157,83 @@ body:not(.dark-theme) .settings-panel .list-group-item {
 	color: #0f172a;
 }
 
-/* Dialog animations - smooth liquid-glass opening/closing */
-.ui-dialog {
-	animation: dialogSlideIn 300ms cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+/* Maize is a dark-surface colour; on the light deck it needs to drop to amber ink. */
+body:not(.dark-theme) .telem-readout-callsign,
+body:not(.dark-theme) .route-panel-footer-callsign { color: #7a5b00; }
+
+/* ---- Motion ----------------------------------------------------------
+   One vocabulary: things arrive on a long ease-out, leave faster, and only
+   transform/opacity move. */
+:root {
+	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+	--ease-in: cubic-bezier(0.5, 0, 0.75, 0);
+	--dur-press: 120ms;
+	--dur-exit: 160ms;
+	--dur-enter: 320ms;
 }
 
-.ui-dialog.ui-widget-content {
-	transition: all 300ms cubic-bezier(0.34, 1.56, 0.64, 1);
-	box-shadow: 0 20px 50px rgba(0, 0, 0, 0.2);
+/* Closed state carries the exit timing; .panel-open carries the entrance. */
+.log-panel,
+.settings-panel {
+	transform: translateY(12px);
+	transition: opacity var(--dur-exit) var(--ease-in), transform var(--dur-exit) var(--ease-in), visibility 0s linear var(--dur-exit);
+}
+.settings-panel { transform: translateY(-10px) scale(0.985); }
+.log-panel.panel-open,
+.settings-panel.panel-open {
+	transition: opacity 200ms var(--ease-out), transform var(--dur-enter) var(--ease-out), visibility 0s;
 }
 
-@keyframes dialogSlideIn {
-	from {
-		transform: translateY(20px) scale(0.95);
-		opacity: 0;
-	}
-	to {
-		transform: translateY(0) scale(1);
-		opacity: 1;
-	}
+.ui-dialog { animation: dialogIn var(--dur-enter) var(--ease-out) backwards; }
+@keyframes dialogIn { from { opacity: 0; transform: translateY(12px) scale(0.97); } }
+
+/* Press feedback */
+.topbar-action-btn, .mobile-tab-btn, .map-icon-btn, .button-select-btn, .log-filter-btn,
+.doa-panel button, .telem-readout-card button, .routing-active-pill button,
+.recovery-modal button, .route-panel button, .settings-panel .btn {
+	transition: transform var(--dur-press) var(--ease-out), background-color 180ms var(--ease-out), color 180ms var(--ease-out), border-color 180ms var(--ease-out);
+	-webkit-tap-highlight-color: transparent;
+	touch-action: manipulation;
+}
+.topbar-action-btn:active, .mobile-tab-btn:active, .map-icon-btn:active, .button-select-btn:active, .log-filter-btn:active,
+.doa-panel button:active, .telem-readout-card button:active, .routing-active-pill button:active,
+.recovery-modal button:active, .route-panel button:active, .settings-panel .btn:active {
+	transform: scale(0.96) !important;
 }
 
-/* Settings panel tab switching animations */
-.settings-panel,
-.log-panel {
-	transition: opacity 200ms ease, transform 200ms ease;
+/* Sliding selection marker shared by the top bar and the phone tab bar. */
+.topbar-action-group, .mobile-tab-bar { isolation: isolate; }
+.topbar-action-group { position: relative; }
+.nav-indicator {
+	position: absolute;
+	left: 0;
+	top: 0;
+	z-index: -1;
+	border-radius: 10px;
+	background: rgba(255, 203, 5, 0.16);
+	pointer-events: none;
 }
+.nav-indicator.is-ready { transition: transform var(--dur-enter) var(--ease-out), width var(--dur-enter) var(--ease-out); }
+.topbar-action-group .topbar-action-btn.is-selected,
+.mobile-tab-bar .mobile-tab-btn.is-selected { background: transparent !important; }
 
-/* Smooth transitions for settings group sections */
-.generic [role="tabpanel"],
-.settings-section {
-	transition: all 200ms ease;
-	animation: fadeSlideIn 200ms ease forwards;
+/* Keyboard focus, one ring everywhere. */
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+	outline: 2px solid var(--cd-blue-light) !important;
+	outline-offset: 2px;
 }
+::selection { background: rgba(255, 203, 5, 0.35); }
+input, textarea { caret-color: var(--cd-maize); }
+.telem-readout-value, .telem-readout-alt, .map-scale-label, .log-panel-body { font-variant-numeric: tabular-nums; }
 
-@keyframes fadeSlideIn {
-	from {
-		opacity: 0;
-		transform: translateX(-4px);
-	}
-	to {
-		opacity: 1;
-		transform: translateX(0);
-	}
+@media (prefers-reduced-motion: reduce) {
+	.log-panel, .settings-panel, .log-panel.panel-open, .settings-panel.panel-open { transform: none !important; }
+	.ui-dialog { animation-name: dialogFade; }
+	@keyframes dialogFade { from { opacity: 0; } }
+	.recovery-modal-card, .route-panel, .doa-panel, .cesium-measure-panel { transform: none !important; }
+	.nav-indicator.is-ready { transition: none; }
+	*, *::before, *::after { scroll-behavior: auto !important; }
+	button:active { transform: none !important; }
 }
 
 /* Liquid-glass scrollbars for panel/dialog content */
@@ -4321,3 +4310,44 @@ body:has(.recovery-modal.is-open) .leaflet-control-container a,
 body:has(.recovery-modal.is-open) .leaflet-control-container button {
 	pointer-events: none !important;
 }
+
+/* The corner controls use the maximum z-index to sit above Cesium; drop
+   them beneath an open dialog so they don't float over its backdrop. */
+body:has(.recovery-modal.is-open) .map-corner-controls { z-index: 1000; }
+
+/* Shown by cesium-map.js until the first map tiles arrive. */
+#cesiumMap { background: #1b2338; }
+.map-loading-chip {
+	position: fixed;
+	left: 50%;
+	top: 50%;
+	transform: translate(-50%, -50%);
+	z-index: 900;
+	padding: 8px 14px;
+	border-radius: 999px;
+	background: rgba(10, 13, 22, 0.88);
+	border: 1px solid rgba(255, 255, 255, 0.12);
+	color: #e6eef6;
+	font: 500 13px var(--cd-font-display, sans-serif);
+	pointer-events: none;
+}
+
+/* UI glyphs: static/img/icons.svg via cdIcon() / the icon() template macro. */
+.cd-icon {
+	display: block;
+	flex: 0 0 auto;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+.aprs-follow-btn.is-active .cd-icon { fill: currentColor; }
+.route-turn-glyph { display: inline-flex; }
+/* Icon-only buttons: centre the glyph whatever the button's own text layout. */
+#aprsAddBtn, .cesium-measure-close, .doa-legend-clear {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+#followCarButton .cd-icon, .leaflet-control-zoom .cd-icon { margin: auto; }

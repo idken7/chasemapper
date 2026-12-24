@@ -49,7 +49,7 @@ const styles = StyleSheet.create({
     borderRadius: radii.xl,
   },
   title: {
-    fontSize: 14,
+    fontSize: 16,
     marginBottom: spacing.md,
     color: colors.accent,
   },
@@ -61,8 +61,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
   },
   label: {
-    fontSize: 10,
-    color: 'rgba(230,238,246,0.45)',
+    fontSize: 11,
+    color: colors.textMuted,
     letterSpacing: 1,
     marginBottom: 2,
   },

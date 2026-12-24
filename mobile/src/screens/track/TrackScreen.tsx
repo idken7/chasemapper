@@ -4,6 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView from 'react-native-maps';
 import { ChaseMap, type MapMarkerDescriptor, type MapPolylineDescriptor } from '../../components/map/ChaseMap';
 import { DoaCollapsedBadge } from '../../components/doa/DoaCollapsedBadge';
+import { Rise } from '../../components/ui/Rise';
 import { TrackFollowedCard } from './TrackFollowedCard';
 import { useTelemetryStore } from '../../store/telemetryStore';
 import { useSettingsStore } from '../../store/settingsStore';
@@ -11,7 +12,8 @@ import { useConnectionStore } from '../../store/connectionStore';
 import { useRouteStore } from '../../store/routeStore';
 import { useMobileStatePolling } from '../../api/useMobileState';
 import { calculateLookAngles } from '../../utils/lookAngles';
-import { altitudeUnitLabel, metersToDisplayAltitude, speedToDisplay, speedUnitLabel } from '../../utils/units';
+import { altitudeUnitLabel, metersToDisplayAltitude, speedToDisplay, speedUnitLabel, verticalRateToDisplay, verticalRateUnitLabel } from '../../utils/units';
+import { Icon } from '../../components/ui/Icon';
 import { MonoText } from '../../components/ui/Text';
 import { colors, radii } from '../../theme/tokens';
 import type { LatLonAlt } from '../../api/types';
@@ -94,7 +96,7 @@ export function TrackScreen() {
         calloutSubtitle:
           `ALT ${metersToDisplayAltitude(position[2], units).toFixed(0)}${altitudeUnitLabel(units)} · ` +
           `${speedToDisplay(speed, units).toFixed(0)}${speedUnitLabel(units)} · ` +
-          `${vel_v >= 0 ? '+' : ''}${vel_v.toFixed(1)}m/s`,
+          `${vel_v >= 0 ? '+' : ''}${verticalRateToDisplay(vel_v, units).toFixed(units === 'imperial' ? 0 : 1)}${verticalRateUnitLabel(units)}`,
       });
       if (track.predLanding) {
         list.push({
@@ -193,7 +195,7 @@ export function TrackScreen() {
       <ChaseMap ref={mapRef} initialRegion={DEFAULT_REGION} markers={markers} polylines={polylines} />
       <View style={[styles.topOverlay, { top: insets.top + 12 }]} pointerEvents="none">
         <View style={styles.brandMark}>
-          <MonoText style={styles.brandMarkText}>CD</MonoText>
+          <Icon name="track" color={colors.accentText} size={20} />
         </View>
         {connectionStatus === 'connected' && (
           <View style={styles.liveBadge}>
@@ -205,7 +207,9 @@ export function TrackScreen() {
       <DoaCollapsedBadge />
       {followedTelem && (
         <View style={styles.cardWrap}>
-          <TrackFollowedCard telem={followedTelem} distanceM={distanceM} timeToLandingS={timeToLandingS} units={units} />
+          <Rise>
+            <TrackFollowedCard telem={followedTelem} distanceM={distanceM} timeToLandingS={timeToLandingS} units={units} />
+          </Rise>
         </View>
       )}
     </View>
@@ -239,16 +243,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  brandMarkText: {
-    color: colors.accentText,
-    fontWeight: '700',
-    fontSize: 12,
-  },
   liveBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: colors.bgCard,
+    borderWidth: 1,
+    borderColor: colors.border,
     borderRadius: radii.pill,
     paddingVertical: 6,
     paddingHorizontal: 11,

@@ -36,50 +36,50 @@ for (var _col in colour_values){
 	balloonAscentIcons[colour_values[_col]] =  L.icon({
         iconUrl: "/static/img/balloon-" + colour_values[_col] + '.png',
         iconSize: [46, 85],
-        iconAnchor: [23, 76]
+        iconAnchor: [23, 83]
     });
     balloonDescentIcons[colour_values[_col]] = L.icon({
 	    iconUrl: "/static/img/parachute-" + colour_values[_col] + '.png',
-	    iconSize: [46, 84],
-	    iconAnchor: [23, 76]
+	    iconSize: [46, 85],
+	    iconAnchor: [23, 83]
     });
     balloonLandingIcons[colour_values[_col]] = L.icon({
         iconUrl: "/static/img/target-" + colour_values[_col] + '.png',
-        iconSize: [20, 20],
-        iconAnchor: [10, 10]
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
     });
     balloonPayloadIcons[colour_values[_col]] = L.icon({
         iconUrl: "/static/img/payload-" + colour_values[_col] + '.png',
-        iconSize: [17, 18],
-        iconAnchor: [8, 14]
+        iconSize: [26, 26],
+        iconAnchor: [13, 24]
     });
 }
 
 // Burst Icon
 var burstIcon = L.icon({
     iconUrl: "/static/img/balloon-pop.png",
-    iconSize: [20,20],
-    iconAnchor: [10,10]
+    iconSize: [26,26],
+    iconAnchor: [13,13]
 });
 
 // Abort prediction icon (red)
 var abortIcon = L.icon({
     iconUrl: "/static/img/target-red.png",
-    iconSize: [20,20],
-    iconAnchor: [10,10]
+    iconSize: [26,26],
+    iconAnchor: [13,13]
 });
 
 // Icons for our own chase car.
 var carIcon = L.icon({
     iconUrl: "/static/img/car-blue.png",
-    iconSize: [55,25],
-    iconAnchor: [27,12] // Revisit this
+    iconSize: [56,37],
+    iconAnchor: [28,18]
 });
 
 var carIconFlip = L.icon({
     iconUrl: "/static/img/car-blue-flip.png",
-    iconSize: [55,25],
-    iconAnchor: [27,12] // Revisit this
+    iconSize: [56,37],
+    iconAnchor: [28,18]
 });
 
 // Home Icon.
@@ -92,18 +92,26 @@ var homeIcon = L.icon({
 for (var _col in car_colour_values){
     habitat_car_icons[car_colour_values[_col]] = L.icon({
     iconUrl: "/static/img/car-"+car_colour_values[_col]+".png",
-    iconSize: [55,25],
-    iconAnchor: [27,12] // Revisit this
+    iconSize: [56,37],
+    iconAnchor: [28,18]
     });
 
     habitat_car_icons_flipped[car_colour_values[_col]] = L.icon({
     iconUrl: "/static/img/car-"+car_colour_values[_col]+"-flip.png",
-    iconSize: [55,25],
-    iconAnchor: [27,12] // Revisit this
+    iconSize: [56,37],
+    iconAnchor: [28,18]
     });
 }
 }
 
+
+// UI glyph from static/img/icons.svg (drawn in tools/build_icons.py). Inherits
+// the surrounding text colour. Templates use the matching macro in _icons.html.
+function cdIcon(name, size, className) {
+    var dim = size || 18;
+    return '<svg class="cd-icon' + (className ? ' ' + className : '') + '" width="' + dim + '" height="' + dim +
+        '" aria-hidden="true" focusable="false"><use href="/static/img/icons.svg?v=20261224a#' + name + '"></use></svg>';
+}
 
 // Safely read the checked state of a checkbox that may have been removed from
 // the current UI. Several settings toggles (chaseCarTrack, showCarSpeed,

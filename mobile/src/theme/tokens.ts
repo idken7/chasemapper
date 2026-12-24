@@ -21,8 +21,8 @@ export const colors = {
   landing: '#e6eef6', // predicted-landing marker
 
   text: '#e6eef6',
-  textMuted: 'rgba(230,238,246,0.5)',
-  textFaint: 'rgba(230,238,246,0.35)',
+  textMuted: 'rgba(230,238,246,0.62)',
+  textFaint: 'rgba(230,238,246,0.45)',
 
   danger: '#e05a5a',
   dangerText: '#e77',

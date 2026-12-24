@@ -20,7 +20,7 @@ export function BalloonMarker({ label, colour = 'blue', altitudeM = 0, velV = 0 
   const phase = flightPhase(altitudeM, velV);
   const source =
     phase === 'landed' ? PAYLOAD_ASSETS[colour] : phase === 'descending' ? PARACHUTE_ASSETS[colour] : BALLOON_ASSETS[colour];
-  const size = phase === 'landed' ? { width: 24, height: 25 } : { width: 30, height: 55 };
+  const size = phase === 'landed' ? { width: 26, height: 26 } : { width: 30, height: 55 };
 
   return (
     <View style={{ alignItems: 'center' }}>

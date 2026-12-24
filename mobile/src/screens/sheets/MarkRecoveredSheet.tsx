@@ -1,7 +1,9 @@
 import { useState } from 'react';
-import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Touchable } from '../../components/ui/Touchable';
+import { StyleSheet, TextInput, View } from 'react-native';
 import * as Location from 'expo-location';
 import { HeadingText, MonoText } from '../../components/ui/Text';
+import { Icon } from '../../components/ui/Icon';
 import { useTelemetryStore } from '../../store/telemetryStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { emitMarkRecovered } from '../../api/socket';
@@ -52,12 +54,12 @@ export function MarkRecoveredSheet({ callsign, onDone }: Props) {
     <View style={styles.container}>
       <HeadingText style={styles.title}>Mark {callsign} recovered</HeadingText>
 
-      <TouchableOpacity style={styles.checkboxRow} onPress={() => setRecovered((r) => !r)}>
+      <Touchable style={styles.checkboxRow} onPress={() => setRecovered((r) => !r)}>
         <View style={[styles.checkbox, recovered && styles.checkboxChecked]}>
-          {recovered && <MonoText style={styles.checkmark}>✓</MonoText>}
+          {recovered && <Icon name="check" color={colors.accentText} size={13} />}
         </View>
         <MonoText style={styles.checkboxLabel}>Recovery successful</MonoText>
-      </TouchableOpacity>
+      </Touchable>
 
       <MonoText style={styles.fieldLabel}>Position</MonoText>
       <View style={styles.positionRow}>
@@ -67,9 +69,9 @@ export function MarkRecoveredSheet({ callsign, onDone }: Props) {
           </MonoText>
         </View>
       </View>
-      <TouchableOpacity style={styles.useMyPositionButton} onPress={useMyPosition} disabled={locating}>
+      <Touchable style={styles.useMyPositionButton} onPress={useMyPosition} disabled={locating}>
         <MonoText style={styles.useMyPositionLabel}>{locating ? 'Locating…' : 'Use my position'}</MonoText>
-      </TouchableOpacity>
+      </Touchable>
 
       <MonoText style={styles.fieldLabel}>Notes</MonoText>
       <TextInput
@@ -82,12 +84,12 @@ export function MarkRecoveredSheet({ callsign, onDone }: Props) {
       />
 
       <View style={styles.actions}>
-        <TouchableOpacity style={styles.cancelButton} onPress={onDone}>
+        <Touchable style={styles.cancelButton} onPress={onDone}>
           <MonoText style={styles.cancelLabel}>Cancel</MonoText>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.confirmButton} onPress={handleConfirm}>
+        </Touchable>
+        <Touchable style={styles.confirmButton} onPress={handleConfirm}>
           <MonoText style={styles.confirmLabel}>Confirm Recovery</MonoText>
-        </TouchableOpacity>
+        </Touchable>
       </View>
     </View>
   );
@@ -106,7 +108,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   checkboxChecked: { backgroundColor: colors.accent },
-  checkmark: { color: colors.accentText, fontSize: 11, fontWeight: '700' },
   checkboxLabel: { fontSize: 12.5, color: colors.text },
   fieldLabel: { fontSize: 11, color: colors.textMuted, marginBottom: 5 },
   positionRow: { flexDirection: 'row', gap: 6, marginBottom: spacing.sm },

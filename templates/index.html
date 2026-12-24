@@ -1,17 +1,19 @@
+{% from '_icons.html' import icon %}
 <!DOCTYPE HTML>
 <html>
 <head>
     <title>Project Horus Chase Mapper</title>
+
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
 
     <link href="{{ url_for('static', filename='css/bootstrap.min.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='css/tabulator_simple.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='css/font-awesome.min.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='css/jquery-ui.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='vendor/cesium/Widgets/widgets.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/chasemapper.css') }}?v=20261212a" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/chasemapper.css') }}?v=20261224a" rel="stylesheet">
 
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+    <link href="{{ url_for('static', filename='css/fonts.css') }}" rel="stylesheet">
 
     <!-- I should probably feel bad for using so many libraries, but apparently this is the way thing are done :-/ -->
     <script src="{{ url_for('static', filename='js/jquery-3.3.1.min.js')}}"></script>
@@ -60,16 +62,16 @@
     <!-- Custom scripts -->
     <script src="{{ url_for('static', filename='js/habitat.js') }}?v=20261025b"></script>
     <script src="{{ url_for('static', filename='js/sondehub.js') }}?v=20261025b"></script>
-    <script src="{{ url_for('static', filename='js/utils.js') }}?v=20261025b"></script>
-    <script src="{{ url_for('static', filename='js/tables.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/settings.js') }}?v=20261212a"></script>
-    <script src="{{ url_for('static', filename='js/cesium-map.js') }}?v=20261212a"></script>
-    <script src="{{ url_for('static', filename='js/balloon.js') }}?v=20261025b"></script>
+    <script src="{{ url_for('static', filename='js/utils.js') }}?v=20261224a"></script>
+    <script src="{{ url_for('static', filename='js/tables.js') }}?v=20261224a"></script>
+    <script src="{{ url_for('static', filename='js/settings.js') }}?v=20261224a"></script>
+    <script src="{{ url_for('static', filename='js/cesium-map.js') }}?v=20261224a"></script>
+    <script src="{{ url_for('static', filename='js/balloon.js') }}?v=20261223b"></script>
     <script src="{{ url_for('static', filename='js/predictions.js') }}?v=20261025b"></script>
-    <script src="{{ url_for('static', filename='js/ui_dialogs.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/chase_routing.js') }}?v=20261025b"></script>
-    <script src="{{ url_for('static', filename='js/car.js') }}?v=20261025b"></script>
-    <script src="{{ url_for('static', filename='js/bearings.js') }}?v=20261025b"></script>
+    <script src="{{ url_for('static', filename='js/ui_dialogs.js') }}?v=20261223a"></script>
+    <script src="{{ url_for('static', filename='js/chase_routing.js') }}?v=20261224a"></script>
+    <script src="{{ url_for('static', filename='js/car.js') }}?v=20261223a"></script>
+    <script src="{{ url_for('static', filename='js/bearings.js') }}?v=20261224a"></script>
     <script src="{{ url_for('static', filename='js/paho-mqtt.js') }}"></script>
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -1037,11 +1039,11 @@
     </div>
     <div class="map-corner map-corner-top-right">
         <button type="button" id="measureDistanceButton" class="map-icon-btn" aria-label="Measure distance" title="Measure distance">
-            <svg viewBox="0 0 24 24" width="26" height="26" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path fill="currentColor" d="M3 7.5A2.5 2.5 0 0 1 5.5 5h13A2.5 2.5 0 0 1 21 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 16.5v-9zm3 0a.5.5 0 0 0-.5.5v2h1v-2H6zm3 0H8v4h1v-4zm3 0h-1v2h1v-2zm2 0h-1v4h1v-4zm3 0h-1v2h1v-2zm-11 7h1v2H6v-2zm3 0H8v4h1v-4zm3 0h-1v2h1v-2zm2 0h-1v4h1v-4zm3 0h-1v2h1v-2z"/></svg>
+            {{ icon('measure', 20) }}
         </button>
         <div class="map-icon-btn-group">
-            <button type="button" id="mapZoomInBtn" class="map-icon-btn" aria-label="Zoom in">+</button>
-            <button type="button" id="mapZoomOutBtn" class="map-icon-btn" aria-label="Zoom out">&minus;</button>
+            <button type="button" id="mapZoomInBtn" class="map-icon-btn" aria-label="Zoom in">{{ icon('plus', 18) }}</button>
+            <button type="button" id="mapZoomOutBtn" class="map-icon-btn" aria-label="Zoom out">{{ icon('minus', 18) }}</button>
         </div>
         <div id="mapScaleControl" class="map-scale-control" style="display:none;">
             <div id="mapScaleBar" class="map-scale-bar"></div>
@@ -1061,7 +1063,7 @@
     <div class="cesium-measure-card">
         <div class="cesium-measure-header">
             <div class="cesium-measure-title">Distance Measure</div>
-            <button type="button" class="cesium-measure-close" id="cesiumMeasureCloseBtn" aria-label="Close measurement">&times;</button>
+            <button type="button" class="cesium-measure-close" id="cesiumMeasureCloseBtn" aria-label="Close measurement">{{ icon('close', 16) }}</button>
         </div>
         <div class="cesium-measure-body">
             <div class="cesium-measure-row"><span>Points</span><span id="cesiumMeasureCount">0</span></div>
@@ -1078,7 +1080,7 @@
 <!-- Top navigation bar (Flight Deck) -->
 <div id="topbar" class="topbar-shell">
     <div class="topbar-brand">
-        <div class="topbar-brand-mark">CD</div>
+        <div class="topbar-brand-mark" aria-hidden="true">{{ icon('track', 18) }}</div>
         <div class="topbar-brand-text">
             <div class="topbar-title">CHASE&#47;&#47;DECK</div>
             <div class="topbar-subtitle">Project Horus Chase Mapper</div>
@@ -1086,23 +1088,23 @@
     </div>
     <div class="btn-group topbar-action-group" role="group" aria-label="Topbar actions">
         <button class="topbar-action-btn nav-pill" id="topbarTrackBtn" data-target="track" type="button" title="Track">
-            <span class="nav-pill-icon" aria-hidden="true">TRK</span>
+            <span class="nav-pill-icon" aria-hidden="true">{{ icon('track', 18) }}</span>
             <span class="nav-pill-label">Track</span>
         </button>
         <button class="topbar-action-btn nav-pill" id="topbarRouteBtn" data-target="route" type="button" title="Route">
-            <span class="nav-pill-icon" aria-hidden="true">RTE</span>
+            <span class="nav-pill-icon" aria-hidden="true">{{ icon('route', 18) }}</span>
             <span class="nav-pill-label">Route</span>
         </button>
         <button class="topbar-action-btn nav-pill" id="topbarAprsBtn" data-target="aprs" type="button" title="APRS">
-            <span class="nav-pill-icon" aria-hidden="true">APRS</span>
+            <span class="nav-pill-icon" aria-hidden="true">{{ icon('aprs', 18) }}</span>
             <span class="nav-pill-label">APRS</span>
         </button>
         <button class="topbar-action-btn nav-pill" id="topbarLogBtn" data-target="log" type="button" title="Log">
-            <span class="nav-pill-icon" aria-hidden="true">LOG</span>
+            <span class="nav-pill-icon" aria-hidden="true">{{ icon('log', 18) }}</span>
             <span class="nav-pill-label">Log</span>
         </button>
         <button class="topbar-action-btn nav-pill" id="topbarSettingsBtn" data-target="settings" type="button" title="Settings">
-            <span class="nav-pill-icon" aria-hidden="true">SET</span>
+            <span class="nav-pill-icon" aria-hidden="true">{{ icon('settings', 18) }}</span>
             <span class="nav-pill-label">Settings</span>
         </button>
     </div>
@@ -1117,23 +1119,23 @@
 <!-- Mobile bottom tab bar -->
 <div id="mobileTabBar" class="mobile-tab-bar" role="navigation" aria-label="Primary">
     <button class="mobile-tab-btn nav-pill" data-target="track" type="button">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="6"></circle><line x1="12" y1="4" x2="12" y2="20"></line><line x1="4" y1="12" x2="20" y2="12"></line></svg>
+        {{ icon('track', 22) }}
         <span>Track</span>
     </button>
     <button class="mobile-tab-btn nav-pill" data-target="route" type="button">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="6" r="2"></circle><path d="M5 8v3a3 3 0 0 0 3 3h8a3 3 0 0 1 3 3v3"></path><circle cx="19" cy="19" r="2"></circle></svg>
+        {{ icon('route', 22) }}
         <span>Route</span>
     </button>
     <button class="mobile-tab-btn nav-pill" data-target="aprs" type="button">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="12" x2="20" y2="12"></line><line x1="7" y1="6" x2="7" y2="18"></line><line x1="10" y1="7.5" x2="10" y2="16.5"></line><line x1="13" y1="9" x2="13" y2="15"></line><line x1="16" y1="10" x2="16" y2="14"></line><line x1="4" y1="12" x2="4" y2="20"></line></svg>
+        {{ icon('aprs', 22) }}
         <span>APRS</span>
     </button>
     <button class="mobile-tab-btn nav-pill" data-target="log" type="button">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="14" y2="18"></line></svg>
+        {{ icon('log', 22) }}
         <span>Log</span>
     </button>
     <button class="mobile-tab-btn nav-pill" data-target="settings" type="button">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><line x1="4" y1="7" x2="20" y2="7"></line><circle cx="15" cy="7" r="2.3" fill="none"></circle><line x1="4" y1="17" x2="20" y2="17"></line><circle cx="9" cy="17" r="2.3" fill="none"></circle></svg>
+        {{ icon('settings', 22) }}
         <span>Settings</span>
     </button>
 </div>
@@ -1154,7 +1156,7 @@
             <div id="telemReadoutEta" class="telem-readout-value mono telem-readout-value--accent">&mdash;</div>
         </div>
         <div class="telem-readout-stat">
-            <div class="telem-readout-label">DESCENT</div>
+            <div id="telemReadoutRateLabel" class="telem-readout-label">V/S</div>
             <div id="telemReadoutDescent" class="telem-readout-value mono">&mdash;</div>
         </div>
     </div>
@@ -1208,7 +1210,7 @@
                 <div id="aprsSection" style="display:none;">
                     <div class="form-group input-group">
                         <input id="aprsCallInput" class="form-control" data-test="aprs-input" placeholder="CALLSIGN or CALL-SSID" aria-label="APRS callsign">
-                        <button id="aprsAddBtn" type="button" class="btn btn-primary" data-test="aprs-add-btn" title="Add callsign"><i class="fa fa-plus" aria-hidden="true"></i></button>
+                        <button id="aprsAddBtn" type="button" class="btn btn-primary" data-test="aprs-add-btn" title="Add callsign">{{ icon('plus', 16) }}</button>
                     </div>
                     <ul id="aprsList" class="list-group" data-test="aprs-list"></ul>
                 </div>
@@ -1400,6 +1402,29 @@
 </div>
 
 <script>
+// Slides the highlight behind the selected destination, in whichever nav is visible.
+function placeNavIndicators() {
+    $('.topbar-action-group, .mobile-tab-bar').each(function(){
+        var btn = this.querySelector('.nav-pill.is-selected');
+        var mark = this.querySelector('.nav-indicator');
+        if (!btn || !btn.offsetWidth) return;
+        if (!mark) {
+            mark = document.createElement('span');
+            mark.className = 'nav-indicator';
+            mark.setAttribute('aria-hidden', 'true');
+            this.appendChild(mark);
+        }
+        mark.style.width = btn.offsetWidth + 'px';
+        mark.style.height = btn.offsetHeight + 'px';
+        mark.style.transform = 'translate(' + btn.offsetLeft + 'px,' + btn.offsetTop + 'px)';
+        // No slide on first placement, only between destinations.
+        window.requestAnimationFrame(function(){ mark.classList.add('is-ready'); });
+    });
+}
+$(window).on('resize load', placeNavIndicators);
+$(placeNavIndicators);
+if (document.fonts) document.fonts.ready.then(placeNavIndicators);
+
 function setTopbarSelection(mode){
     $('.nav-pill').removeClass('is-selected');
     if (mode && mode !== 'none') {
@@ -1408,6 +1433,7 @@ function setTopbarSelection(mode){
     if (!mode || mode === 'none') {
         $('.nav-pill[data-target="track"]').addClass('is-selected');
     }
+    placeNavIndicators();
 }
 
 // The nav/panel layout is no longer one bottom-left "dock" — the top bar is
@@ -1468,8 +1494,6 @@ function openPanelWithAnimation($panel, animate) {
         return;
     }
     var shouldAnimate = animate !== false;
-    // Drop whatever a close still in flight left inline (see closePanel).
-    $panel.css({'max-height':'', 'opacity':''});
 
     if (shouldAnimate) {
         // Opening with animation - use standard animation frame approach
@@ -1538,36 +1562,8 @@ function closePanel($panel) {
     if (!$panel.hasClass('panel-open')) {
         return;
     }
-    // Start a smooth close using max-height + opacity to avoid layout jumps.
-    // Measure the current height first (CSS collapses a panel that isn't
-    // .panel-open) and set it as an explicit max-height to animate from.
-    var el = $panel[0];
-    var currentHeight = el.getBoundingClientRect().height;
+    // CSS owns the exit transition (see "Motion" in chasemapper.css).
     $panel.removeClass('panel-open');
-    // Apply explicit max-height so CSS transition animates from this value.
-    $panel.css('max-height', currentHeight + 'px');
-    // Force reflow
-    el.offsetHeight;
-
-    $panel.addClass('panel-closing');
-    // Trigger closing target
-    window.requestAnimationFrame(function(){
-        $panel.css('max-height', '0px');
-        $panel.css('opacity', '0');
-    });
-
-    var animationDone = false;
-    var completeClose = function() {
-        if (animationDone) return;
-        animationDone = true;
-        $panel.off('transitionend', completeClose);
-        $panel.removeClass('panel-closing');
-        $panel.css({'max-height':'', 'opacity':''});
-    };
-
-    $panel.on('transitionend', completeClose);
-    // Fallback timeout for browsers with transition issues (slightly larger than CSS transition)
-    setTimeout(completeClose, 420);
 }
 
 function showSettingsPanel(mode) {

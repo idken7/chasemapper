@@ -19,3 +19,15 @@ export function formatDurationS(totalSeconds: number): string {
 export function normalizeCallsign(input: string): string {
   return input.trim().toUpperCase();
 }
+
+// Turn-by-turn distances are often a few hundred metres, which would round to
+// "0.0km", so switch to metres/feet below the first tenth of the large unit.
+export function formatStepDistance(meters: number, units: UnitSystem): string {
+  if (units === 'imperial') {
+    const feet = meters * 3.28084;
+    if (feet < 528) return `${Math.round(feet / 10) * 10}ft`;
+  } else if (meters < 1000) {
+    return `${Math.round(meters / 10) * 10}m`;
+  }
+  return formatDistance(meters, units);
+}

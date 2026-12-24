@@ -9,5 +9,5 @@ type Props = {
 // Same target-{colour}.png glyph as the desktop Cesium map's predicted-landing
 // billboard (cesium-map.js), colour-matched to that balloon's marker/path.
 export function LandingMarker({ colour = 'blue' }: Props) {
-  return <Image source={TARGET_ASSETS[colour]} style={{ width: 20, height: 20 }} resizeMode="contain" />;
+  return <Image source={TARGET_ASSETS[colour]} style={{ width: 26, height: 26 }} resizeMode="contain" />;
 }

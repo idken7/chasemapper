@@ -44,7 +44,7 @@ const AprsNativeStack = createNativeStackNavigator<AprsStackParamList>();
 export function AprsStack() {
   return (
     <AprsNativeStack.Navigator screenOptions={screenOptions}>
-      <AprsNativeStack.Screen name="AprsList" component={AprsListScreen} options={{ headerShown: false }} />
+      <AprsNativeStack.Screen name="AprsList" component={AprsListScreen} options={{ headerShown: false, title: 'APRS' }} />
       <AprsNativeStack.Screen
         name="CallsignDetail"
         component={CallsignDetailScreen}

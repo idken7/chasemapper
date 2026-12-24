@@ -35,7 +35,7 @@
 
 .oclock-heading {
 	position: absolute;
-	top: 50%;
+	top: 62%; /* below the hub and needle */
 	left: 50%;
 	transform: translate(-50%, -50%);
 	text-align: center;
@@ -100,7 +100,7 @@
 #oclockPanel.bp-sheet--warning .bp-warning-state.oclock-wrap { display: block; }
 
 @media (max-width: 640px) {
-	.oclock-wrap { top: auto; bottom: 0; left: 0; right: 0; transform: none; width: 100%; }
+	.oclock-wrap { top: auto; bottom: 0; left: 0; right: 0; transform: none; width: 100%; box-sizing: border-box; padding: 0 16px calc(24px + env(safe-area-inset-bottom)); }
 	.oclock-hint { margin-bottom: 16px; }
 	.oclock-ring { width: 264px; height: 264px; }
 	.oclock-btn { width: 48px; height: 48px; margin: -24px 0 0 -24px; font-size: 14px; }

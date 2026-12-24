@@ -20,7 +20,7 @@
         var id = 'app-toast';
         var $t = $('#' + id);
         if ($t.length === 0){
-            $t = $('<div>').attr('id', id).css({position:'fixed', bottom:'20px', right:'20px', background:'rgba(0,0,0,0.8)', color:'#fff', padding:'8px 12px', borderRadius:'4px', zIndex:99999, fontSize:'13px'});
+            $t = $('<div>').attr('id', id).css({position:'fixed', bottom:'calc(80px + env(safe-area-inset-bottom, 0px))', right:'20px', background:'rgba(0,0,0,0.8)', color:'#fff', padding:'8px 12px', borderRadius:'4px', zIndex:99999, fontSize:'13px'});
             $('body').append($t);
         }
         $t.text(msg).fadeIn(200);

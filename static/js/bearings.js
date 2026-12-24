@@ -674,7 +674,7 @@ function buildDoaHeaderHtml(sources, titleOverride){
 	return '<div class="doa-panel-header">' +
 		'<span class="doa-panel-title">' + (titleOverride || 'DOA BEARING') + '</span>' +
 		_countHtml +
-		'<button type="button" class="doa-panel-close" aria-label="Close">&times;</button>' +
+		'<button type="button" class="doa-panel-close" aria-label="Close">' + cdIcon('close', 14) + '</button>' +
 		'</div>';
 }
 
@@ -685,7 +685,7 @@ function buildDoaReadingsBodyHtml(sources, hasSources, primary){
 			_legendHtml += '<div class="doa-legend-item">' +
 				'<span class="doa-legend-dot" style="background:' + entry.color + '"></span>' +
 				'<span class="doa-legend-label">' + escapeHtml(entry.source) + ' ' + Math.round(entry.bearing) + '&deg;</span>' +
-				'<button type="button" class="doa-legend-clear" data-source="' + escapeHtml(entry.source) + '" aria-label="Clear bearings from ' + escapeHtml(entry.source) + '" title="Clear bearings from this source">&times;</button>' +
+				'<button type="button" class="doa-legend-clear" data-source="' + escapeHtml(entry.source) + '" aria-label="Clear bearings from ' + escapeHtml(entry.source) + '" title="Clear bearings from this source">' + cdIcon('close', 12) + '</button>' +
 				'</div>';
 		});
 	}
@@ -713,7 +713,7 @@ function buildDoaReadingsBodyHtml(sources, hasSources, primary){
 function buildDoaLocationWarningHtml(message){
 	return '<div class="doa-warning">' +
 		'<div class="doa-warning-box">' +
-			'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4"></path><path d="M12 17h.01"></path><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path></svg>' +
+			cdIcon('warning', 16) +
 			'<div>' +
 				'<div class="doa-warning-title">Location sharing is off</div>' +
 				'<div class="doa-warning-sub">' + (message || 'A bearing needs your position to be recorded. Enable sharing to continue.') + '</div>' +
@@ -826,7 +826,7 @@ function buildDoaEasyBearingHtml(){
 		'</div>' +
 		'<div class="doa-eb-nudge-row">' + _nudgeHtml + '</div>' +
 		'<button type="button" id="doaEbSendBtn" class="doa-eb-send-btn">' +
-			'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#0a0d16" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22 2 15 22 11 13 2 9 22 2"></polygon></svg>' +
+			cdIcon('send', 14) +
 			'Send Bearing' +
 		'</button>' +
 		'</div>';
@@ -873,7 +873,7 @@ function buildDoaOclockHtml(){
 	var _currentSeq = (typeof getCurrentSeqNumber === 'function') ? getCurrentSeqNumber() : -1;
 	if (timeSeqEnabled && _currentSeq >= 0){
 		_foxHtml = '<div class="doa-oclock-fox-row"><div id="doaOclockFoxChip" class="doa-oclock-fox-chip mono">' +
-			'<svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path></svg>' +
+			cdIcon('clock', 12) +
 			'<span id="doaOclockFoxChipText">FOX ' + _currentSeq + '</span>' +
 			'</div></div>';
 	}
@@ -942,7 +942,7 @@ function renderDoaPanel(){
 	}
 
 	var _collapsedHtml = '<div class="doa-panel-collapsed">' +
-		'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="7"></circle><line x1="12" y1="2" x2="12" y2="6"></line></svg>' +
+		cdIcon('bearing', 14) +
 		'<span class="mono">DOA &middot; <span class="doa-collapsed-count">' + _sources.length + '</span></span>' +
 		'</div>';
 

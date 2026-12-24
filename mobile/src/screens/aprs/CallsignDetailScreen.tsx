@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Touchable } from '../../components/ui/Touchable';
+import { StyleSheet, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -136,7 +137,7 @@ export function CallsignDetailScreen({ route }: Props) {
           <Row label="Position" value={formatLatLon(telem.position)} />
           <Row label="Altitude" value={`${metersToDisplayAltitude(telem.position[2], units).toFixed(0)}${altitudeUnitLabel(units)}`} />
           <Row label="Speed" value={`${speedToDisplay(telem.speed, units).toFixed(0)}${speedUnitLabel(units)}`} />
-          <Row label="Ascent" value={`${verticalRateToDisplay(telem.vel_v, units).toFixed(1)}${verticalRateUnitLabel(units)}`} />
+          <Row label={telem.vel_v < 0 ? 'Descent' : 'Ascent'} value={`${verticalRateToDisplay(telem.vel_v, units).toFixed(1)}${verticalRateUnitLabel(units)}`} />
           {lookAngles && <Row label="Range" value={formatDistance(lookAngles.range, units)} />}
           {lookAngles && <Row label="Azimuth" value={`${lookAngles.azimuth.toFixed(0)}°`} />}
           {lookAngles && <Row label="Elevation" value={`${lookAngles.elevation.toFixed(0)}°`} />}
@@ -164,7 +165,7 @@ export function CallsignDetailScreen({ route }: Props) {
 
         <View style={styles.actionGrid}>
           <View style={styles.actionRow}>
-            <TouchableOpacity
+            <Touchable
               style={styles.actionButton}
               onPress={() => {
                 startRefreshing(callsign);
@@ -172,16 +173,16 @@ export function CallsignDetailScreen({ route }: Props) {
               }}
             >
               <MonoText style={styles.actionLabel}>Force Refresh</MonoText>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.actionButton} onPress={() => openPredictionSettings(callsign)}>
+            </Touchable>
+            <Touchable style={styles.actionButton} onPress={() => openPredictionSettings(callsign)}>
               <MonoText style={styles.actionLabel}>Prediction Settings</MonoText>
-            </TouchableOpacity>
+            </Touchable>
           </View>
           <View style={styles.actionRow}>
-            <TouchableOpacity style={styles.actionButtonAccent} onPress={() => openMarkRecovered(callsign)}>
+            <Touchable style={styles.actionButtonAccent} onPress={() => openMarkRecovered(callsign)}>
               <MonoText style={styles.actionLabelAccent}>Mark Recovered</MonoText>
-            </TouchableOpacity>
-            <TouchableOpacity
+            </Touchable>
+            <Touchable
               style={styles.actionButtonDanger}
               onPress={() => {
                 emitAprsCallsignRemove(callsign);
@@ -189,7 +190,7 @@ export function CallsignDetailScreen({ route }: Props) {
               }}
             >
               <MonoText style={styles.actionLabelDanger}>Remove</MonoText>
-            </TouchableOpacity>
+            </Touchable>
           </View>
         </View>
       </ScrollView>

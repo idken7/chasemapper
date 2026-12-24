@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { Touchable } from '../../components/ui/Touchable';
+import { StyleSheet, View } from 'react-native';
+import { Icon } from '../../components/ui/Icon';
 import { MonoText, BodyText } from '../../components/ui/Text';
 import { colors, radii, spacing } from '../../theme/tokens';
 import { calculateLookAngles } from '../../utils/lookAngles';
@@ -75,16 +76,14 @@ export function AprsRow({
   if (!isFollowed) {
     return (
       <View style={styles.plainRow}>
-        <TouchableOpacity style={styles.plainRowMain} onPress={onPress} activeOpacity={0.7}>
+        <Touchable style={styles.plainRowMain} onPress={onPress}>
           <View style={[styles.dot, { backgroundColor: freshnessColor(telem, false) }]} />
           <BodyText style={styles.plainCallsign}>{callsign}</BodyText>
           <MonoText style={styles.plainAgo}>{isRefreshing ? '…' : agoLabel(telem)}</MonoText>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.followButton} onPress={onFollow} hitSlop={8}>
-          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.text} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-            <Path d="M5 12h14M13 6l6 6-6 6" />
-          </Svg>
-        </TouchableOpacity>
+        </Touchable>
+        <Touchable style={styles.followButton} onPress={onFollow} hitSlop={8} accessibilityLabel={`Follow ${callsign}`}>
+          <Icon name="arrowRight" color={colors.text} />
+        </Touchable>
       </View>
     );
   }
@@ -96,25 +95,23 @@ export function AprsRow({
   ].filter(Boolean);
 
   return (
-    <TouchableOpacity style={styles.followedRow} onPress={onPress} activeOpacity={0.7}>
+    <Touchable style={styles.followedRow} onPress={onPress}>
       <View style={styles.followedHeader}>
         <View style={styles.followedHeaderLeft}>
           <View style={[styles.dot, { backgroundColor: colors.accent }]} />
           <BodyText style={styles.followedCallsign}>{callsign}</BodyText>
         </View>
         <View style={styles.followedIcons}>
-          <TouchableOpacity style={styles.followedIconAccent} onPress={onFollow}>
-            <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.accentText} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
-              <Path d="M5 12h14M13 6l6 6-6 6" />
-            </Svg>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.followedIcon} onPress={onPress}>
-            <MonoText style={styles.followedIconDots}>⋮</MonoText>
-          </TouchableOpacity>
+          <Touchable style={styles.followedIconAccent} onPress={onFollow} hitSlop={6} accessibilityLabel={`Stop following ${callsign}`}>
+            <Icon name="arrowRight" color={colors.accentText} />
+          </Touchable>
+          <Touchable style={styles.followedIcon} onPress={onPress} hitSlop={6} accessibilityLabel={`${callsign} details`}>
+            <Icon name="more" color={colors.text} />
+          </Touchable>
         </View>
       </View>
       <MonoText style={styles.followedDetail}>{detailBits.join(' · ')}</MonoText>
-    </TouchableOpacity>
+    </Touchable>
   );
 }
 
@@ -136,17 +133,17 @@ const styles = StyleSheet.create({
   },
   plainCallsign: {
     flex: 1,
-    fontSize: 12.5,
+    fontSize: 14,
     fontWeight: '600',
   },
   plainAgo: {
-    fontSize: 10,
+    fontSize: 12,
     color: colors.textFaint,
   },
   followButton: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
+    width: 32,
+    height: 32,
+    borderRadius: radii.sm,
     backgroundColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
     justifyContent: 'center',
@@ -176,7 +173,7 @@ const styles = StyleSheet.create({
     gap: 7,
   },
   followedCallsign: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: '700',
   },
   followedIcons: {
@@ -184,27 +181,23 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   followedIconAccent: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
+    width: 32,
+    height: 32,
+    borderRadius: radii.sm,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
   },
   followedIcon: {
-    width: 24,
-    height: 24,
-    borderRadius: 7,
+    width: 32,
+    height: 32,
+    borderRadius: radii.sm,
     backgroundColor: 'rgba(255,255,255,0.08)',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  followedIconDots: {
-    fontSize: 12,
-    color: colors.text,
-  },
   followedDetail: {
-    fontSize: 10,
-    color: 'rgba(230,238,246,0.45)',
+    fontSize: 12,
+    color: colors.textMuted,
   },
 });

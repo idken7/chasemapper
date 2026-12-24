@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Touchable } from '../../components/ui/Touchable';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import MapView from 'react-native-maps';
-import Svg, { Path } from 'react-native-svg';
+import { useIsFocused } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
+import { Icon } from '../../components/ui/Icon';
 import { ChaseMap, type MapMarkerDescriptor, type MapPolylineDescriptor } from '../../components/map/ChaseMap';
 import { RouteTurnIcon } from '../../components/route/RouteTurnIcon';
 import { ScreenContainer } from '../../components/ui/ScreenContainer';
@@ -11,7 +14,8 @@ import { useRouteStore } from '../../store/routeStore';
 import { useTelemetryStore } from '../../store/telemetryStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useBottomSheetStore } from '../../store/bottomSheetStore';
-import { formatDistance, formatDurationS } from '../../utils/format';
+import { formatDistance, formatDurationS, formatStepDistance } from '../../utils/format';
+import { verticalRateToDisplay, verticalRateUnitLabel } from '../../utils/units';
 import { cumulativeDistances, distanceAlongRoute, type LatLng } from '../../utils/routeProgress';
 import { colors, fonts, radii, spacing } from '../../theme/tokens';
 import type { RouteStep } from '../../api/types';
@@ -49,6 +53,7 @@ function toLatLng([lon, lat]: number[]): LatLng {
 
 export function RouteScreen() {
   const insets = useSafeAreaInsets();
+  const isFocused = useIsFocused();
   const route = useRouteStore((s) => s.route);
   const eta = useRouteStore((s) => s.eta);
   const alternatives = useRouteStore((s) => s.alternatives);
@@ -174,13 +179,13 @@ export function RouteScreen() {
       <ScreenContainer style={styles.emptyContainer}>
         <HeadingText style={styles.emptyTitle}>No active route</HeadingText>
         <MonoText style={styles.emptySubtitle}>Start routing to a tracked balloon to see turn-by-turn directions here.</MonoText>
-        <TouchableOpacity
+        <Touchable
           style={[styles.startCta, !followedCallsign && styles.startCtaDisabled]}
           onPress={() => followedCallsign && openStartRouting(followedCallsign)}
           disabled={!followedCallsign}
         >
           <MonoText style={styles.startCtaLabel}>Start Routing</MonoText>
-        </TouchableOpacity>
+        </Touchable>
       </ScreenContainer>
     );
   }
@@ -190,31 +195,27 @@ export function RouteScreen() {
       {!expanded && (
         <View style={styles.mapWrap}>
           <ChaseMap ref={mapRef} initialRegion={DEFAULT_REGION} markers={markers} polylines={polylines} />
-          <TouchableOpacity
+          <Touchable
             style={[styles.viewToggle, { top: insets.top + 86 }]}
             onPress={() => setViewMode((m) => (m === 'overview' ? 'navigate' : 'overview'))}
           >
-            <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              {viewMode === 'overview' ? (
-                <Path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
-              ) : (
-                <Path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5" />
-              )}
-            </Svg>
+            <Icon name={viewMode === 'overview' ? 'expand' : 'corners'} color={colors.accent} size={14} />
             <MonoText style={styles.viewToggleLabel}>{viewMode === 'overview' ? 'Overview' : 'Navigate'}</MonoText>
-          </TouchableOpacity>
+          </Touchable>
         </View>
       )}
 
+      {/* The turn banner is maize, so the status bar text has to go dark over it. */}
+      {nextStep && isFocused && <StatusBar style="dark" />}
+
       {nextStep && (
-        <TouchableOpacity
+        <Touchable
           style={[
             styles.heroHeader,
             { paddingTop: insets.top + 20 },
             expanded ? styles.heroHeaderStatic : styles.heroHeaderOverlay,
             expanded && styles.heroHeaderExpanded,
           ]}
-          activeOpacity={0.85}
           onPress={() => setExpanded((e) => !e)}
         >
           <View style={[styles.heroIcon, expanded && styles.heroIconExpanded]}>
@@ -223,14 +224,12 @@ export function RouteScreen() {
           <View style={styles.heroText}>
             <MonoText style={[styles.heroTitle, expanded && styles.heroTitleExpanded]}>{stepHeadline(nextStep)}</MonoText>
             <MonoText style={[styles.heroSubtitle, expanded && styles.heroSubtitleExpanded]}>
-              for {formatDistance(nextStep.distance_m, units)}
+              for {formatStepDistance(nextStep.distance_m, units)}
               {followingManeuver ? ` · then ${followingManeuver}` : ''}
             </MonoText>
           </View>
-          <Svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke={colors.bg} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <Path d={expanded ? 'M18 15l-6-6-6 6' : 'M6 9l6 6 6-6'} />
-          </Svg>
-        </TouchableOpacity>
+          <Icon name={expanded ? 'chevronUp' : 'chevronDown'} color={colors.bg} size={14} strokeWidth={2.2} />
+        </Touchable>
       )}
 
       {expanded && (
@@ -238,7 +237,7 @@ export function RouteScreen() {
           {alternatives && alternatives.length > 1 && (
             <View style={styles.altRow}>
               {alternatives.map((alt) => (
-                <TouchableOpacity
+                <Touchable
                   key={alt.label}
                   style={[styles.altPill, selectedLabel === alt.label && styles.altPillActive]}
                   onPress={() => selectAlternative(alt.label)}
@@ -246,17 +245,15 @@ export function RouteScreen() {
                   <MonoText style={[styles.altLabel, selectedLabel === alt.label && styles.altLabelActive]}>
                     {alt.label === 'fastest' ? 'Fastest' : 'Shortest'} · {formatDurationS(alt.duration_s)}
                   </MonoText>
-                </TouchableOpacity>
+                </Touchable>
               ))}
             </View>
           )}
           {nextStepIndex > 0 && (
-            <TouchableOpacity style={styles.passedRow} onPress={() => setPassedCollapsed((c) => !c)}>
+            <Touchable style={styles.passedRow} onPress={() => setPassedCollapsed((c) => !c)}>
               <MonoText style={styles.passedLabel}>{nextStepIndex} stop{nextStepIndex === 1 ? '' : 's'} passed</MonoText>
-              <Svg width={11} height={11} viewBox="0 0 24 24" fill="none" stroke="rgba(230,238,246,0.4)" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                <Path d={passedCollapsed ? 'M9 6l6 6-6 6' : 'M6 9l6 6 6-6'} />
-              </Svg>
-            </TouchableOpacity>
+              <Icon name={passedCollapsed ? 'chevronRight' : 'chevronDown'} color={colors.textFaint} size={12} />
+            </Touchable>
           )}
           {steps?.map((step, i) => {
             const isNext = i === nextStepIndex;
@@ -274,7 +271,7 @@ export function RouteScreen() {
                   {stepHeadline(step)}
                 </MonoText>
                 <MonoText style={[styles.turnDist, isNext && styles.turnDistNext]}>
-                  {formatDistance(step.distance_m, units)}
+                  {formatStepDistance(step.distance_m, units)}
                 </MonoText>
               </View>
             );
@@ -288,12 +285,12 @@ export function RouteScreen() {
           <View style={styles.footerHeaderRight}>
             {targetTelem && (
               <MonoText style={styles.footerAltDesc}>
-                ALT {formatDistance(targetTelem.position[2], units)} · {targetTelem.vel_v.toFixed(1)}m/s
+                ALT {formatDistance(targetTelem.position[2], units)} · {verticalRateToDisplay(targetTelem.vel_v, units).toFixed(units === 'imperial' ? 0 : 1)}{verticalRateUnitLabel(units)}
               </MonoText>
             )}
-            <TouchableOpacity onPress={clearRoute} hitSlop={8}>
+            <Touchable onPress={clearRoute} hitSlop={8}>
               <MonoText style={styles.footerStop}>Stop</MonoText>
-            </TouchableOpacity>
+            </Touchable>
           </View>
         </View>
         <View style={styles.footerStats}>

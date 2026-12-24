@@ -326,7 +326,10 @@ function handleOtherChaserTelemetry(data){
 	}
 
 	var _id = data.car_id || 'server';
-	var _name = data.car_name || (_id === 'server' ? 'Base Station' : _id);
+	// The server fills in the client id when a device hasn't set a name; show
+	// a short "Chaser ab12" instead of the whole id.
+	var _name = data.car_name && data.car_name !== _id ? data.car_name :
+		(_id === 'server' ? 'Base Station' : 'Chaser ' + String(_id).slice(-4));
 	var _key = 'LIVE:' + _id;
 	var _latest_data = data.position;
 

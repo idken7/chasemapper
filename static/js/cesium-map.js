@@ -1103,6 +1103,47 @@
         });
     }
 
+    // Until the first tiles arrive the globe isn't drawn, leaving black space or
+    // bare stars. Hold a navy backdrop with a "Loading map" chip over that gap.
+    function showMapLoading(viewer) {
+        var chip = document.createElement('div');
+        chip.className = 'map-loading-chip';
+        chip.setAttribute('role', 'status');
+        chip.textContent = 'Loading map…';
+        document.body.appendChild(chip);
+
+        var scene = viewer.scene;
+        var skyBoxShown = scene.skyBox && scene.skyBox.show;
+        scene.backgroundColor = Cesium.Color.fromCssColorString('#1b2338');
+        if (scene.skyBox) {
+            scene.skyBox.show = false;
+        }
+
+        var finished = false;
+        var sawTiles = false;
+        var fallback = null;
+        var removeListener = null;
+        function finish() {
+            if (finished) return;
+            finished = true;
+            window.clearTimeout(fallback);
+            if (removeListener) removeListener();
+            if (scene.skyBox) {
+                scene.skyBox.show = skyBoxShown;
+            }
+            chip.remove();
+        }
+        removeListener = scene.globe.tileLoadProgressEvent.addEventListener(function(queued) {
+            if (queued > 0) {
+                sawTiles = true;
+            } else if (sawTiles) {
+                finish();
+            }
+        });
+        // Offline with no tile coverage the queue may never drain.
+        fallback = window.setTimeout(finish, 12000);
+    }
+
     function ensureViewer() {
         if (!hasCesium()) {
             return null;
@@ -1155,6 +1196,9 @@
         }
 
         viewer.scene.globe.depthTestAgainstTerrain = true;
+        // Deck navy while tiles load (or with no coverage offline), not a black hole.
+        viewer.scene.globe.baseColor = Cesium.Color.fromCssColorString('#1b2338');
+        showMapLoading(viewer);
         viewer.scene.skyAtmosphere.show = true;
         viewer.scene.sun.show = false;
         viewer.scene.moon.show = false;
@@ -1353,20 +1397,15 @@
         var iconUrl;
         var iconWidth = 46;
         var iconHeight = 85;
-        var iconOffsetX = 23;
-        var iconOffsetY = 76;
         
         if (alt < parachute_min_alt) {
             // Landed - use payload icon
             iconUrl = '/static/img/payload-' + colour + '.png';
-            iconWidth = 17;
-            iconHeight = 18;
-            iconOffsetX = 8;
-            iconOffsetY = 14;
+            iconWidth = 26;
+            iconHeight = 26;
         } else if (vel_v < 0) {
             // Descending - use parachute icon
             iconUrl = '/static/img/parachute-' + colour + '.png';
-            iconHeight = 84;
         } else {
             // Ascending - use balloon icon
             iconUrl = '/static/img/balloon-' + colour + '.png';
@@ -1415,8 +1454,8 @@
             position: predLanding,
             billboard: {
                 image: '/static/img/target-' + colour + '.png',
-                width: 20,
-                height: 20,
+                width: 26,
+                height: 26,
                 horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
                 verticalOrigin: Cesium.VerticalOrigin.CENTER,
                 disableDepthTestDistance: Number.POSITIVE_INFINITY
@@ -1429,8 +1468,8 @@
             position: burst,
             billboard: {
                 image: '/static/img/balloon-pop.png',
-                width: 20,
-                height: 20,
+                width: 26,
+                height: 26,
                 horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
                 verticalOrigin: Cesium.VerticalOrigin.CENTER,
                 disableDepthTestDistance: Number.POSITIVE_INFINITY
@@ -1456,8 +1495,8 @@
             position: abortLanding,
             billboard: {
                 image: '/static/img/target-red.png',
-                width: 20,
-                height: 20,
+                width: 26,
+                height: 26,
                 horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
                 verticalOrigin: Cesium.VerticalOrigin.CENTER,
                 disableDepthTestDistance: Number.POSITIVE_INFINITY
@@ -1496,8 +1535,8 @@
                 position: position,
                 billboard: {
                     image: '/static/img/car-blue.png',
-                    width: 55,
-                    height: 25,
+                    width: 56,
+                    height: 37,
                     horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
                     verticalOrigin: Cesium.VerticalOrigin.CENTER,
                     heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
@@ -1554,8 +1593,8 @@
             position: pos,
             billboard: {
                 image: '/static/img/car-' + (vehicle.colour || 'green') + '.png',
-                width: 55,
-                height: 25,
+                width: 56,
+                height: 37,
                 horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
                 verticalOrigin: Cesium.VerticalOrigin.CENTER,
                 heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
@@ -1564,7 +1603,7 @@
             label: {
                 text: name || key,
                 font: '14px sans-serif',
-                pixelOffset: new Cesium.Cartesian2(0, 22),
+                pixelOffset: new Cesium.Cartesian2(0, 28),
                 fillColor: Cesium.Color.WHITE,
                 heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
                 disableDepthTestDistance: Number.POSITIVE_INFINITY

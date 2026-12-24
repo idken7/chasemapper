@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { ActivityIndicator, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Touchable } from '../../components/ui/Touchable';
+import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
 import * as Location from 'expo-location';
 import { HeadingText, MonoText } from '../../components/ui/Text';
 import { useTelemetryStore } from '../../store/telemetryStore';
@@ -130,7 +131,7 @@ export function StartRoutingSheet({ targetCallsign, onDone }: Props) {
       <MonoText style={styles.fieldLabel}>Start point</MonoText>
       <View style={styles.segmented}>
         {(['chaseCar', 'myGps', 'manual'] as StartPoint[]).map((option) => (
-          <TouchableOpacity
+          <Touchable
             key={option}
             style={[styles.segment, startPoint === option && styles.segmentActive]}
             onPress={() => setStartPoint(option)}
@@ -138,7 +139,7 @@ export function StartRoutingSheet({ targetCallsign, onDone }: Props) {
             <MonoText style={[styles.segmentLabel, startPoint === option && styles.segmentLabelActive]}>
               {option === 'chaseCar' ? 'Chase Car' : option === 'myGps' ? 'My GPS' : 'Manual'}
             </MonoText>
-          </TouchableOpacity>
+          </Touchable>
         ))}
       </View>
 
@@ -166,7 +167,7 @@ export function StartRoutingSheet({ targetCallsign, onDone }: Props) {
       <MonoText style={styles.fieldLabel}>Route preference</MonoText>
       <View style={styles.prefRow}>
         {(['fastest', 'shortest'] as Preference[]).map((option) => (
-          <TouchableOpacity
+          <Touchable
             key={option}
             style={[styles.prefPill, preference === option && styles.prefPillActive]}
             onPress={() => setPreference(option)}
@@ -174,19 +175,19 @@ export function StartRoutingSheet({ targetCallsign, onDone }: Props) {
             <MonoText style={[styles.prefLabel, preference === option && styles.prefLabelActive]}>
               {option === 'fastest' ? 'Fastest' : 'Shortest'}
             </MonoText>
-          </TouchableOpacity>
+          </Touchable>
         ))}
       </View>
 
       {error && <MonoText style={styles.error}>{error}</MonoText>}
 
       <View style={styles.actions}>
-        <TouchableOpacity style={styles.cancelButton} onPress={onDone} disabled={submitting}>
+        <Touchable style={styles.cancelButton} onPress={onDone} disabled={submitting}>
           <MonoText style={styles.cancelLabel}>Cancel</MonoText>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.startButton} onPress={handleStart} disabled={submitting || !target}>
+        </Touchable>
+        <Touchable style={styles.startButton} onPress={handleStart} disabled={submitting || !target}>
           {submitting ? <ActivityIndicator color={colors.accentText} /> : <MonoText style={styles.startLabel}>Start Routing</MonoText>}
-        </TouchableOpacity>
+        </Touchable>
       </View>
     </View>
   );

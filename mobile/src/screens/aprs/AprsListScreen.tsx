@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Touchable } from '../../components/ui/Touchable';
+import { FlatList, StyleSheet, TextInput, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { ScreenContainer } from '../../components/ui/ScreenContainer';
 import { MonoText } from '../../components/ui/Text';
 import { AprsRow } from './AprsRow';
+import { Icon } from '../../components/ui/Icon';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { useConfigStore } from '../../store/configStore';
 import { useTelemetryStore } from '../../store/telemetryStore';
 import { useAprsStore } from '../../store/aprsStore';
@@ -57,12 +60,16 @@ export function AprsListScreen() {
 
   return (
     <ScreenContainer>
-      <View style={styles.header}>
-        <MonoText style={styles.headerTitle}>APRS Chasers</MonoText>
-        <TouchableOpacity style={styles.addButton} onPress={() => setShowAddInput((v) => !v)}>
-          <MonoText style={styles.addButtonLabel}>+</MonoText>
-        </TouchableOpacity>
-      </View>
+      <ScreenHeader title="APRS Chasers">
+        <Touchable
+          style={styles.addButton}
+          hitSlop={8}
+          onPress={() => setShowAddInput((v) => !v)}
+          accessibilityLabel="Add callsign"
+        >
+          <Icon name="plus" color={colors.accentText} size={18} />
+        </Touchable>
+      </ScreenHeader>
       {showAddInput && (
         <View style={styles.addRow}>
           <TextInput
@@ -77,9 +84,9 @@ export function AprsListScreen() {
             returnKeyType="done"
             autoFocus
           />
-          <TouchableOpacity style={styles.addConfirmButton} onPress={handleAdd}>
-            <MonoText style={styles.addButtonLabel}>+</MonoText>
-          </TouchableOpacity>
+          <Touchable style={styles.addConfirmButton} onPress={handleAdd} accessibilityLabel="Confirm callsign">
+            <Icon name="plus" color={colors.accentText} size={18} />
+          </Touchable>
         </View>
       )}
 
@@ -112,21 +119,6 @@ export function AprsListScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingTop: 60,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontFamily: fonts.heading,
-    color: colors.white,
-  },
   addRow: {
     flexDirection: 'row',
     gap: spacing.sm,
@@ -146,9 +138,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   addButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 9,
+    width: 36,
+    height: 36,
+    borderRadius: radii.md,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
@@ -160,13 +152,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  addButtonLabel: {
-    color: colors.accentText,
-    fontSize: 18,
-    fontWeight: '700',
-  },
   listContent: {
     paddingHorizontal: spacing.lg,
+    paddingTop: spacing.md,
     paddingBottom: spacing.xl,
   },
   empty: {

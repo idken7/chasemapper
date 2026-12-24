@@ -229,11 +229,14 @@ function updateTelemReadoutCard(data){
     $('#telemReadoutCallsign').text(data.callsign || '—');
 
     var alt = (Array.isArray(data.position) && data.position.length > 2) ? data.position[2] : null;
-    $('#telemReadoutAlt').text(isFinite(alt) ? ('ALT ' + Math.round(alt) + 'm') : '—');
+    var imperial = typeof chase_config !== 'undefined' && chase_config.unitselection === 'imperial';
+    $('#telemReadoutAlt').text(isFinite(alt) ? ('ALT ' + Math.round(imperial ? alt * 3.28084 : alt) + (imperial ? 'ft' : 'm')) : '—');
 
     var descent = isFinite(data.vel_v) ? data.vel_v : NaN;
+    $('#telemReadoutRateLabel').text(!isFinite(descent) ? 'V/S' : descent < 0 ? 'DESCENT' : 'ASCENT');
     if (isFinite(descent)) {
-        $('#telemReadoutDescent').html(Math.abs(descent).toFixed(1) + '<span class="telem-readout-unit">m/s</span>');
+        $('#telemReadoutDescent').html((imperial ? Math.abs(descent * 196.850394).toFixed(0) : Math.abs(descent).toFixed(1)) +
+            '<span class="telem-readout-unit">' + (imperial ? 'ft/min' : 'm/s') + '</span>');
     } else {
         $('#telemReadoutDescent').text('—');
     }
@@ -244,7 +247,7 @@ function updateTelemReadoutCard(data){
         if (typeof chase_car_position !== 'undefined' && Array.isArray(chase_car_position.latest_data) && chase_car_position.latest_data.length >= 2 && Array.isArray(data.position)) {
             var distMetres = haversineMetres(chase_car_position.latest_data[0], chase_car_position.latest_data[1], data.position[0], data.position[1]);
             var distKm = distMetres / 1000.0;
-            $('#telemReadoutDist').html(distKm.toFixed(1) + '<span class="telem-readout-unit">km</span>');
+            $('#telemReadoutDist').html((imperial ? distMetres * 0.000621371 : distKm).toFixed(1) + '<span class="telem-readout-unit">' + (imperial ? 'mi' : 'km') + '</span>');
         } else {
             $('#telemReadoutDist').text('—');
         }

@@ -1,8 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Touchable } from '../../components/ui/Touchable';
+import { ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { ScreenContainer } from '../../components/ui/ScreenContainer';
-import { HeadingText, MonoText } from '../../components/ui/Text';
+import { BodyText, MonoText } from '../../components/ui/Text';
 import { Dropdown } from '../../components/ui/Dropdown';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { useSettingsStore } from '../../store/settingsStore';
 import { useConnectionStore } from '../../store/connectionStore';
 import { useConfigStore } from '../../store/configStore';
@@ -11,7 +13,6 @@ import { emitClientSettingsUpdate } from '../../api/socket';
 import { colors, fonts, spacing } from '../../theme/tokens';
 import type { UnitSystem } from '../../utils/units';
 
-const THEME_OPTIONS: { value: 'dark'; label: string }[] = [{ value: 'dark', label: 'Dark' }];
 const UNIT_OPTIONS: { value: UnitSystem; label: string }[] = [
   { value: 'metric', label: 'Metric' },
   { value: 'imperial', label: 'Imperial' },
@@ -48,7 +49,7 @@ function Row({
 }) {
   return (
     <View style={[styles.row, !last && styles.rowDivider]}>
-      <MonoText style={styles.rowLabel}>{label}</MonoText>
+      <BodyText style={styles.rowLabel}>{label}</BodyText>
       {children}
     </View>
   );
@@ -84,9 +85,9 @@ function IntervalValue({ value, onCommit }: { value: number | undefined; onCommi
   }
 
   return (
-    <TouchableOpacity onPress={() => setEditing(true)}>
+    <Touchable hitSlop={12} onPress={() => setEditing(true)}>
       <ValueText>{value != null ? `${value}s` : '—'}</ValueText>
-    </TouchableOpacity>
+    </Touchable>
   );
 }
 
@@ -119,13 +120,11 @@ export function SettingsScreen() {
 
   return (
     <ScreenContainer>
-      <View style={styles.header}>
-        <HeadingText style={styles.headerTitle}>Settings</HeadingText>
-      </View>
+      <ScreenHeader title="Settings" />
       <ScrollView contentContainerStyle={styles.content}>
         <SettingsSection title="APPEARANCE">
           <Row label="Theme">
-            <Dropdown value="dark" options={THEME_OPTIONS} onChange={() => {}} accent />
+            <ValueText accent>Dark</ValueText>
           </Row>
           <Row label="Units" last>
             <Dropdown value={units} options={UNIT_OPTIONS} onChange={setUnits} />
@@ -163,18 +162,18 @@ export function SettingsScreen() {
                 }}
               />
             ) : (
-              <TouchableOpacity onPress={() => setEditingChaserName(true)}>
+              <Touchable hitSlop={12} onPress={() => setEditingChaserName(true)}>
                 <ValueText>{chaserName || 'Not set'}</ValueText>
-              </TouchableOpacity>
+              </Touchable>
             )}
           </Row>
           <Row label="Share my live location" last={!locationShareError}>
-            <TouchableOpacity
-              style={[styles.switchTrack, shareLocation && styles.switchTrackActive]}
-              onPress={() => setShareLocation(!shareLocation)}
-            >
-              <View style={[styles.switchThumb, shareLocation && styles.switchThumbActive]} />
-            </TouchableOpacity>
+            <Switch
+              value={shareLocation}
+              onValueChange={setShareLocation}
+              trackColor={{ true: colors.accent }}
+              accessibilityLabel="Share my live location"
+            />
           </Row>
           {locationShareError ? (
             <View style={styles.errorNoteRow}>
@@ -200,9 +199,9 @@ export function SettingsScreen() {
                 }}
               />
             ) : (
-              <TouchableOpacity onPress={() => setEditingServerUrl(true)}>
+              <Touchable hitSlop={12} onPress={() => setEditingServerUrl(true)}>
                 <ValueText>{serverUrl || 'Not set'}</ValueText>
-              </TouchableOpacity>
+              </Touchable>
             )}
           </Row>
           <Row label="API key">
@@ -221,9 +220,9 @@ export function SettingsScreen() {
                 }}
               />
             ) : (
-              <TouchableOpacity onPress={() => setEditingApiKey(true)}>
+              <Touchable hitSlop={12} onPress={() => setEditingApiKey(true)}>
                 <ValueText>{apiKey ? '••••••••' : 'Not set'}</ValueText>
-              </TouchableOpacity>
+              </Touchable>
             )}
           </Row>
           <Row label="Status" last>
@@ -239,17 +238,6 @@ export function SettingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingTop: 60,
-    paddingHorizontal: spacing.xxl,
-    paddingBottom: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-  },
-  headerTitle: {
-    fontSize: 16,
-    color: colors.white,
-  },
   content: {
     paddingHorizontal: spacing.xl,
     paddingBottom: spacing.xxl,
@@ -258,10 +246,10 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   sectionTitle: {
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
     letterSpacing: 0.5,
-    color: 'rgba(230,238,246,0.4)',
+    color: colors.textMuted,
     marginTop: 10,
     marginBottom: 4,
   },
@@ -269,19 +257,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 10,
+    minHeight: 48,
+    gap: spacing.md,
+    paddingVertical: 8,
   },
   rowDivider: {
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255,255,255,0.06)',
   },
   rowLabel: {
-    fontSize: 12.5,
-    color: 'rgba(230,238,246,0.8)',
+    fontSize: 15,
+    color: colors.text,
   },
   value: {
-    fontSize: 12,
+    fontSize: 13,
     color: colors.text,
+    flexShrink: 1,
+    textAlign: 'right',
   },
   valueAccent: {
     color: colors.accent,
@@ -303,24 +295,5 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.text,
     padding: 0,
-  },
-  switchTrack: {
-    width: 30,
-    height: 17,
-    borderRadius: 9,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    padding: 2,
-  },
-  switchTrackActive: {
-    backgroundColor: colors.accent,
-  },
-  switchThumb: {
-    width: 13,
-    height: 13,
-    borderRadius: 7,
-    backgroundColor: colors.bg,
-  },
-  switchThumbActive: {
-    alignSelf: 'flex-end',
   },
 });

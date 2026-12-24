@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, TouchableOpacity, View } from 'react-native';
-import { HeadingText, MonoText } from '../../components/ui/Text';
+import { Touchable } from '../../components/ui/Touchable';
+import { FlatList, StyleSheet, View } from 'react-native';
+import { MonoText } from '../../components/ui/Text';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
 import { ScreenContainer } from '../../components/ui/ScreenContainer';
 import { useLogStore } from '../../store/logStore';
 import { colors, spacing } from '../../theme/tokens';
@@ -64,17 +66,17 @@ export function LogScreen() {
 
   return (
     <ScreenContainer>
-      <View style={styles.header}>
-        <HeadingText style={styles.title}>Log</HeadingText>
+      <ScreenHeader title="Log">
         <View style={styles.levelRow}>
           {LEVELS.map((level) => {
             const active = activeLevels.has(level);
             return (
-              <TouchableOpacity
+              <Touchable
                 key={level}
                 style={[styles.levelPill, active && styles.levelPillActive]}
                 onPress={() => toggleLevel(level)}
-                hitSlop={4}
+                hitSlop={8}
+                accessibilityState={{ selected: active }}
               >
                 <MonoText
                   style={[
@@ -85,11 +87,11 @@ export function LogScreen() {
                 >
                   {LEVEL_LABEL[level]}
                 </MonoText>
-              </TouchableOpacity>
+              </Touchable>
             );
           })}
         </View>
-      </View>
+      </ScreenHeader>
 
       <FlatList
         data={filtered}
@@ -109,18 +111,6 @@ export function LogScreen() {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    paddingTop: 60,
-    paddingHorizontal: 18,
-    paddingBottom: 14,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
-    zIndex: 10,
-  },
-  title: { fontSize: 16, color: colors.white },
   levelRow: {
     flexDirection: 'row',
     gap: 3,
@@ -129,8 +119,8 @@ const styles = StyleSheet.create({
     padding: 3,
   },
   levelPill: {
-    paddingVertical: 5,
-    paddingHorizontal: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 10,
     borderRadius: 13,
   },
   levelPillActive: {
@@ -140,7 +130,7 @@ const styles = StyleSheet.create({
   // each pill to match its .log-level-* message color) — dim when off, full
   // brightness + bold when the level is included in the filter.
   levelPillLabel: {
-    fontSize: 9.5,
+    fontSize: 11,
     fontWeight: '700',
   },
   levelPillLabelActive: {

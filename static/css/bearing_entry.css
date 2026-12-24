@@ -37,6 +37,8 @@
 .bp-dial-wrap:active { cursor: grabbing; }
 .bp-dial-svg { display: block; width: 100%; height: 100%; }
 .bp-dial-readout {
+	/* Disc behind the number so the needle doesn't strike through it. */
+	background: radial-gradient(circle, rgb(10, 13, 22) 0 34px, transparent 35px);
 	position: absolute;
 	inset: 0;
 	display: flex;

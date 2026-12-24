@@ -29,11 +29,11 @@ var recovery_modal_state = null;
 
 function toggleTelemTableHide(){
     if(telemetry_table_hidden == false){
-        $('#telem_table_btn').html("<i class='fa fa-angle-left fa-4x text-center'></i>");
+        $('#telem_table_btn').html(cdIcon('chevronLeft', 48));
         $("#telem_table").hide("slide", { direction: "right" }, "fast" );
         telemetry_table_hidden = true;
     }else{
-        $('#telem_table_btn').html("<i class='fa fa-angle-right fa-4x text-center'></i>");
+        $('#telem_table_btn').html(cdIcon('chevronRight', 48));
         $("#telem_table").show("slide", { direction: "right" }, "fast" );
         telemetry_table_hidden = false;
     }

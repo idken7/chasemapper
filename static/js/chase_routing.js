@@ -206,6 +206,8 @@ window.last_route_calc_time = null; // timestamp to avoid clustering recalculati
         var $card = $modal.find('.chase-routing-modal-card');
         populateCalls();
         updateChaseRoutingSubtitle();
+        $('#stopChaseBtn').toggle(!!window.chaseActive);
+        $('#exportRouteBtn').toggle(!!window.latestChaseRouteGeoJSON);
         $modal.addClass('is-open').attr('aria-hidden','false');
         $card.removeClass('modal-closing modal-opened').addClass('modal-opening');
         window.requestAnimationFrame(function(){ $card.removeClass('modal-opening').addClass('modal-opened'); });
@@ -288,6 +290,7 @@ window.last_route_calc_time = null; // timestamp to avoid clustering recalculati
             var cs = $('#chaseCalls').val();
             if (!cs){ $('#gpsStatus').text('Select a callsign'); return; }
             window.balloon_currently_chased = cs;
+            window.chaseActive = true;
             ensureChaseStatusBar();
 
             closeChaseRoutingModal();
@@ -324,6 +327,8 @@ window.last_route_calc_time = null; // timestamp to avoid clustering recalculati
 
         $('#stopChaseBtn').on('click', function(){
             window.balloon_currently_chased = 'none';
+            window.chaseActive = false;
+            window.latestChaseRouteGeoJSON = null;
             window.last_route_calc_position = null;
             window.currentSelectedRoute = null;
             window.currentRouteAlternatives = null;
@@ -439,7 +444,7 @@ window.last_route_calc_time = null; // timestamp to avoid clustering recalculati
         // Update chase-status with distance/time
         try {
             var dist = route.distance || 0; var time = route.duration || 0;
-            var distText = (dist >= 1000) ? ((dist/1000).toFixed(1) + ' km') : (Math.round(dist) + ' m');
+            var distText = formatRouteDistance(dist);
             $('#chaseStatusDist').text(distText);
             $('#chaseStatusETA').text(formatTimeSeconds(time));
         } catch(e){}
@@ -616,8 +621,7 @@ window.last_route_calc_time = null; // timestamp to avoid clustering recalculati
     // populated by applyFetchedRoute() above.
     // ---------------------------------------------------------------------
 
-    var ROUTE_ARROW_ICON = '<line x1="12" y1="19" x2="12" y2="6"></line><path d="M7 11 L12 6 L17 11"></path>';
-    var ROUTE_ARRIVE_ICON = '<path d="M6 3v18"></path><path d="M6 4h11l-3 4 3 4H6"></path>';
+    var ROUTE_TURN_ICONS = {arrive: 'flag', left: 'turnLeft', right: 'turnRight', straight: 'straight'};
 
     function classifyInstruction(instr){
         var t = (instr && instr.type) || '';
@@ -629,12 +633,8 @@ window.last_route_calc_time = null; // timestamp to avoid clustering recalculati
     }
 
     function routeTurnIconSvg(instr, color, size){
-        var kind = classifyInstruction(instr);
-        var rotate = kind === 'right' ? ' transform="rotate(90 12 12)"' : (kind === 'left' ? ' transform="rotate(-90 12 12)"' : '');
-        var inner = kind === 'arrive' ? ROUTE_ARRIVE_ICON : ROUTE_ARROW_ICON;
-        var wrapped = rotate ? ('<g' + rotate + '>' + inner + '</g>') : inner;
-        var dim = size || 15;
-        return '<svg width="' + dim + '" height="' + dim + '" viewBox="0 0 24 24" fill="none" stroke="' + color + '" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + wrapped + '</svg>';
+        return '<span class="route-turn-glyph" style="color:' + color + '">' +
+            cdIcon(ROUTE_TURN_ICONS[classifyInstruction(instr)], size || 16) + '</span>';
     }
 
     // Builds a human instruction string ("Continue on County Rd 12", "Turn
@@ -653,6 +653,10 @@ window.last_route_calc_time = null; // timestamp to avoid clustering recalculati
 
     function formatRouteDistance(m){
         if (!m && m !== 0) return '';
+        if (typeof chase_config !== 'undefined' && chase_config.unitselection === 'imperial') {
+            var ft = m * 3.28084;
+            return (ft >= 528) ? ((m * 0.000621371).toFixed(1) + ' mi') : (Math.round(ft) + ' ft');
+        }
         return (m >= 1000) ? ((m / 1000).toFixed(1) + ' km') : (Math.round(m) + ' m');
     }
 
@@ -841,19 +845,21 @@ window.last_route_calc_time = null; // timestamp to avoid clustering recalculati
         // design's two label+value stat pairs.
         var targetAltValue = $('#telemReadoutAlt').text().replace(/^ALT\s*/i, '').trim();
         var targetDescValue = $('#telemReadoutDescent').text().trim();
+        var rateLabel = $('#telemReadoutRateLabel').text();
+        var targetRateLabel = rateLabel === 'ASCENT' ? 'ASC' : rateLabel === 'DESCENT' ? 'DESC' : 'V/S';
         var targetStatsHtml = '';
         if (targetAltValue && targetAltValue !== '—') {
             targetStatsHtml += '<div class="route-target-stat"><span class="route-target-stat-label">ALT</span> <span class="route-target-stat-value mono">' + escapeHtml(targetAltValue) + '</span></div>';
         }
         if (targetDescValue && targetDescValue !== '—') {
-            targetStatsHtml += '<div class="route-target-stat"><span class="route-target-stat-label">DESC</span> <span class="route-target-stat-value route-target-stat-value--accent mono">' + escapeHtml(targetDescValue) + '</span></div>';
+            targetStatsHtml += '<div class="route-target-stat"><span class="route-target-stat-label">' + targetRateLabel + '</span> <span class="route-target-stat-value route-target-stat-value--accent mono">' + escapeHtml(targetDescValue) + '</span></div>';
         }
         var targetRowHtml = '<div class="route-target-row">' +
             '<span class="route-target-callsign mono">' + escapeHtml(cs) + '</span>' +
             '<div class="route-target-row-right">' +
                 (targetStatsHtml ? '<div class="route-target-stats">' + targetStatsHtml + '</div>' : '') +
                 '<button type="button" class="route-panel-collapse-btn" aria-label="' + (route_panel_collapsed ? 'Expand' : 'Collapse') + '">' +
-                    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(' + (route_panel_collapsed ? '180' : '0') + 'deg)"><path d="M6 9l6 6 6-6"></path></svg>' +
+                    cdIcon(route_panel_collapsed ? 'chevronUp' : 'chevronDown', 14) +
                 '</button>' +
             '</div>' +
         '</div>';
@@ -889,7 +895,9 @@ window.last_route_calc_time = null; // timestamp to avoid clustering recalculati
         var heroHtml = '';
         if (instructions.length){
             var nextInstr = instructions[nextIdx];
-            var afterText = (nextIdx + 1 < instructions.length) ? (' &middot; then ' + formatRouteInstruction(instructions[nextIdx + 1], nextIdx + 1).toLowerCase()) : '';
+            var afterInstr = (nextIdx + 1 < instructions.length) ? formatRouteInstruction(instructions[nextIdx + 1], nextIdx + 1) : '';
+            // Lower only the first letter, so road names keep their capitals.
+            var afterText = afterInstr ? (' &middot; then ' + afterInstr.charAt(0).toLowerCase() + afterInstr.slice(1)) : '';
             heroHtml = '<div class="route-hero-card">' +
                 '<div class="route-hero-icon">' + routeTurnIconSvg(nextInstr, '#FFCB05', 18) + '</div>' +
                 '<div class="route-hero-text">' +
@@ -903,7 +911,7 @@ window.last_route_calc_time = null; // timestamp to avoid clustering recalculati
         if (passedCount > 0){
             passedRowHtml = '<div class="route-stops-passed-row">' +
                 '<span>' + passedCount + ' stop' + (passedCount === 1 ? '' : 's') + ' passed</span>' +
-                '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="route-stops-passed-chevron' + (route_panel_show_passed ? ' is-open' : '') + '"><path d="M9 6l6 6-6 6"></path></svg>' +
+                cdIcon('chevronRight', 12, 'route-stops-passed-chevron' + (route_panel_show_passed ? ' is-open' : '')) +
             '</div>';
         }
 

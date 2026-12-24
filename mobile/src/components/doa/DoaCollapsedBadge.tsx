@@ -1,6 +1,7 @@
-import { StyleSheet, TouchableOpacity } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { Touchable } from '../ui/Touchable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Line } from 'react-native-svg';
+import { Icon } from '../ui/Icon';
 import { MonoText } from '../ui/Text';
 import { useBearingStore, getActiveBearings } from '../../store/bearingStore';
 import { useBottomSheetStore } from '../../store/bottomSheetStore';
@@ -17,13 +18,10 @@ export function DoaCollapsedBadge() {
   const active = getActiveBearings(bySource);
 
   return (
-    <TouchableOpacity style={[styles.badge, { top: insets.top + 56 }]} onPress={openDoaBearing}>
-      <Svg width={13} height={13} viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth={1.8} strokeLinecap="round">
-        <Circle cx={12} cy={12} r={7} />
-        <Line x1={12} y1={2} x2={12} y2={6} />
-      </Svg>
+    <Touchable style={[styles.badge, { top: insets.top + 56 }]} onPress={openDoaBearing}>
+      <Icon name="bearing" color={colors.accent} size={15} />
       <MonoText style={styles.label}>DOA · {active.length}</MonoText>
-    </TouchableOpacity>
+    </Touchable>
   );
 }
 

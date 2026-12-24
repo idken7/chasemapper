@@ -639,7 +639,7 @@ function createAprsListItem(cs, collecting) {
     // actions (View/Settings/Refresh/Recover/Remove) are always visible in
     // the row below - see .aprs-actions-row.
     var followBtn = createAprsActionButton(
-        '<i class="fa fa-location-arrow" aria-hidden="true"></i>',
+        cdIcon('follow', 15),
         'aprs-follow-fallback', csKey, 'btn-primary aprs-follow-btn aprs-icon-btn',
         'follow', 'Follow callsign', 'Follow callsign ' + csKey
     ).attr('aria-pressed', 'false');
@@ -665,27 +665,27 @@ function createAprsListItem(cs, collecting) {
 
     var actionsRow = $('<div>').addClass('aprs-actions aprs-actions-row').attr('role', 'menu');
     var viewBtn = createAprsActionButton(
-        '<i class="fa fa-list-alt" aria-hidden="true"></i>',
+        cdIcon('details', 14),
         'aprs-view-fallback', csKey, 'btn-success aprs-view-btn',
         'view', 'View callsign summary', 'View callsign summary ' + csKey
     );
     var settingsBtn = createAprsActionButton(
-        '<i class="fa fa-cog" aria-hidden="true"></i>',
+        cdIcon('settings', 14),
         'aprs-settings-fallback', csKey, 'btn-secondary aprs-settings-btn',
         'settings', 'Prediction settings', 'Prediction settings ' + csKey
     );
     var refreshBtn = createAprsActionButton(
-        '<i class="fa fa-refresh" aria-hidden="true"></i>',
+        cdIcon('refresh', 14),
         'aprs-refresh-fallback', csKey, 'btn-info aprs-refresh-btn',
         'refresh', 'Force refresh callsign', 'Force refresh callsign ' + csKey
     );
     var recoveryBtn = createAprsActionButton(
-        '<i class="fa fa-flag-o" aria-hidden="true"></i>',
+        cdIcon('flag', 14),
         'aprs-recovery-fallback', csKey, 'btn-warning aprs-recovery-btn',
         'recover', 'Mark recovered', 'Mark recovered ' + csKey
     );
     var removeBtn = createAprsActionButton(
-        '<i class="fa fa-trash-o" aria-hidden="true"></i>',
+        cdIcon('trash', 14),
         'aprs-remove-fallback', csKey, 'btn-danger aprs-remove-btn',
         'remove', 'Remove callsign', 'Remove callsign ' + csKey
     );
@@ -1974,6 +1974,11 @@ $(document).on('click', '#unitSelection .button-select-btn', function(){
     setButtonGroupValue('#unitSelection', val, 'value');
     try { localStorage.setItem('chasemapper_units', val); } catch(e) { /* ignore */ }
     clientSettingsUpdate();
+    // Redraw the telemetry card now rather than on the next packet.
+    var shown = (typeof balloon_positions !== 'undefined') && balloon_positions[$('#telemReadoutCallsign').text()];
+    if (shown && shown.latest_data && typeof window.updateTelemReadoutCard === 'function') {
+        window.updateTelemReadoutCard(shown.latest_data);
+    }
 });
 
 $(document).on('change', '#timezoneSelection', function(){

@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
+import { Touchable } from '../../components/ui/Touchable';
+import { StyleSheet, TextInput, View } from 'react-native';
 import { HeadingText, MonoText } from '../../components/ui/Text';
 import { useConfigStore } from '../../store/configStore';
 import { emitAprsPredictionOverrideUpdate } from '../../api/socket';
@@ -56,12 +57,12 @@ export function PredictionSettingsSheet({ callsign, onDone }: Props) {
       />
 
       <View style={styles.actions}>
-        <TouchableOpacity style={styles.cancelButton} onPress={onDone}>
+        <Touchable style={styles.cancelButton} onPress={onDone}>
           <MonoText style={styles.cancelLabel}>Cancel</MonoText>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.saveButton} onPress={handleSave}>
+        </Touchable>
+        <Touchable style={styles.saveButton} onPress={handleSave}>
           <MonoText style={styles.saveLabel}>Save Override</MonoText>
-        </TouchableOpacity>
+        </Touchable>
       </View>
     </View>
   );
