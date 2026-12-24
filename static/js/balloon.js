@@ -92,20 +92,6 @@ function buildTelemetrySnapshotFromLiveData(data) {
     };
 }
 
-// Standard great-circle (Haversine) distance in metres between two [lat,lon]
-// points - matches Leaflet's LatLng.distanceTo(), which this replaces.
-function haversineMetres(lat1, lon1, lat2, lon2){
-    var R = 6371000;
-    var toRad = Math.PI / 180;
-    var dLat = (lat2 - lat1) * toRad;
-    var dLon = (lon2 - lon1) * toRad;
-    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-            Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) *
-            Math.sin(dLon / 2) * Math.sin(dLon / 2);
-    var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    return R * c;
-}
-
 function add_new_balloon(data){
     // Add a new balloon to the telemetry store.
     // This function accepts a dictionary which conttains:
@@ -215,47 +201,33 @@ function add_new_balloon(data){
 
 }
 
-// Updates the bottom-left "Flight Deck" telemetry readout card (callsign,
-// altitude, distance-to-chase-car, ETA, descent rate) for whichever payload
-// is currently being followed. Called on every telemetry update for that
-// payload; falls back to '—' for any value we can't compute yet.
+// Updates the bottom-left telemetry card for the payload being followed. Called
+// on every telemetry update for it; anything unknown reads as a dash.
 function updateTelemReadoutCard(data){
-    var $card = $('#telemReadoutCard');
-    if ($card.length === 0) {
-        return;
-    }
+    $('#telemReadoutCard').show();
+    $('#telemReadoutCallsign').text(data.callsign);
+    $('#telemReadoutAlt').html(quantityHtml(formatAltitude(data.position[2])));
 
-    $card.show();
-    $('#telemReadoutCallsign').text(data.callsign || '—');
-
-    var alt = (Array.isArray(data.position) && data.position.length > 2) ? data.position[2] : null;
-    var imperial = typeof chase_config !== 'undefined' && chase_config.unitselection === 'imperial';
-    $('#telemReadoutAlt').text(isFinite(alt) ? ('ALT ' + Math.round(imperial ? alt * 3.28084 : alt) + (imperial ? 'ft' : 'm')) : '—');
-
-    var descent = isFinite(data.vel_v) ? data.vel_v : NaN;
-    $('#telemReadoutRateLabel').text(!isFinite(descent) ? 'V/S' : descent < 0 ? 'DESCENT' : 'ASCENT');
-    if (isFinite(descent)) {
-        $('#telemReadoutDescent').html((imperial ? Math.abs(descent * 196.850394).toFixed(0) : Math.abs(descent).toFixed(1)) +
-            '<span class="telem-readout-unit">' + (imperial ? 'ft/min' : 'm/s') + '</span>');
-    } else {
-        $('#telemReadoutDescent').text('—');
-    }
+    // Level flight (or an unknown rate) has no direction to name.
+    var isLevel = !(Math.abs(data.vel_v) >= 0.05);
+    $('#telemReadoutRateLabel').text(isLevel ? 'Vertical' : data.vel_v < 0 ? 'Descent' : 'Ascent');
+    $('#telemReadoutDescent').html(quantityHtml(formatVerticalRate(Math.abs(data.vel_v))));
 
     $('#telemReadoutEta').text(data.time_to_landing || '—');
 
-    try {
-        if (typeof chase_car_position !== 'undefined' && Array.isArray(chase_car_position.latest_data) && chase_car_position.latest_data.length >= 2 && Array.isArray(data.position)) {
-            var distMetres = haversineMetres(chase_car_position.latest_data[0], chase_car_position.latest_data[1], data.position[0], data.position[1]);
-            var distKm = distMetres / 1000.0;
-            $('#telemReadoutDist').html((imperial ? distMetres * 0.000621371 : distKm).toFixed(1) + '<span class="telem-readout-unit">' + (imperial ? 'mi' : 'km') + '</span>');
-        } else {
-            $('#telemReadoutDist').text('—');
-        }
-    } catch (e) {
-        $('#telemReadoutDist').text('—');
-    }
+    var car = chase_car_position.latest_data;
+    $('#telemReadoutDist').html(car.length < 2 ? '—' :
+        quantityHtml(formatDistance(haversineMetres(car[0], car[1], data.position[0], data.position[1]))));
+
+    updateTelemReadoutAge();
 }
 window.updateTelemReadoutCard = updateTelemReadoutCard;
+
+// Runs every second as well, so an old position never passes for a live one.
+function updateTelemReadoutAge(){
+    var callsign = $('#telemReadoutCallsign').text();
+    $('#telemReadoutAge').text(aprs_last_rx_ms.hasOwnProperty(callsign) ? formatAprsTimeAgo(callsign) : '');
+}
 
 function handleTelemetry(data){
     // Telemetry Event messages contain a dictionary of position data.
@@ -311,14 +283,6 @@ function handleTelemetry(data){
         if(data.hasOwnProperty('heading_status')){
             if(data.heading_status != null){
                 $("#headingStatus").text(data.heading_status);
-
-                if(data.heading_status.includes("Ongoing")){
-                    $('#car_warning').text("IMU Not Aligned")
-                    $('#car_warning').removeClass();
-                    $('#car_warning').addClass('dataAgeBad');
-                } else {
-                    $('#car_warning').text("")
-                }
             }
         }
 
@@ -328,33 +292,9 @@ function handleTelemetry(data){
 
         //console.log(data);
 
-        // Update Chase Car Speed
-        if (getCheckboxState("showCarSpeed", false)){
-            if (chase_config['unitselection'] == "imperial") {
-		$("#chase_car_speed").text( (chase_car_position.speed*3.6*0.621371).toFixed(0) + " mph");
-                } else {
-		$("#chase_car_speed").text( (chase_car_position.speed*3.6).toFixed(0) + " kph");
-                }
-            $("#chase_car_speed_header").text("Chase Car Speed");
-        } else {
-            $("#chase_car_speed").text("");
-            $("#chase_car_speed_header").text("");
-        }
-
         if(data.hasOwnProperty('replay_time')){
             // Data is coming from a log file, display the time.
             $("#log_time").text(data.replay_time);
-        }
-
-        // Update heading information. The showCarHeading control may not be
-        // present in the current UI, so guard against a missing element
-        // (defaults to hiding the heading text).
-        if (getCheckboxState("showCarHeading", false)){
-            $("#chase_car_heading").text(chase_car_position.heading.toFixed(0) + "˚");
-            $("#chase_car_heading_header").text("Heading");
-        } else {
-            $("#chase_car_heading").text("");
-            $("#chase_car_heading_header").text("");
         }
 
         if (!chase_car_position.active){
@@ -365,7 +305,6 @@ function handleTelemetry(data){
             addBoundedLatLng(chase_car_position.path, chase_car_position.latest_data);
         }
 
-        car_data_age = 0.0;
         if (typeof syncCesiumAfterCarUpdate === 'function') {
             syncCesiumAfterCarUpdate();
         }
@@ -425,8 +364,7 @@ function handleTelemetry(data){
 
         }
 
-        // Update the telemetry table display
-        updateTelemetryTable();
+        syncAprsRowsFromBalloons();
 
         // Are we currently following any other sondes?
         if (balloon_currently_following === "none"){
@@ -434,26 +372,9 @@ function handleTelemetry(data){
             balloon_currently_following = data.callsign;
         }
 
-        // Update the Summary and time-to-landing displays
         if (balloon_currently_following === data.callsign){
-            $('#time_to_landing').text(data.time_to_landing);
             updateTelemReadoutCard(data);
-            payload_data_age = 0.0;
         }
-    }
-
-    // Auto Pan selection between balloon or car.
-    var _current_follow = $('input[name=autoFollow]:checked').val();
-    if ((_current_follow == 'payload') && (data.callsign == balloon_currently_following)){
-        if (typeof window.panMapToVisibleCenter === 'function') {
-            window.panMapToVisibleCenter(data.position);
-        }
-    } else if (_current_follow == 'car' && data.callsign == 'CAR'){
-        if (typeof window.panMapToVisibleCenter === 'function') {
-            window.panMapToVisibleCenter(data.position);
-        }
-    }else{
-        // Don't pan to anything.
     }
 }
 

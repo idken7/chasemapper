@@ -11,7 +11,7 @@ This document defines the mobile-facing API contract for route and chase-state c
 
 When the server has an API key configured (`CHASEMAPPER_API_KEY`), these are all covered by the same key policy (`CHASEMAPPER_REQUIRE_API_AUTH`: `auto` exempts private-network client IPs, `true` requires the key from everyone) and the same per-IP rate limiting:
 
-- `POST /api/route`, `GET|POST /api/latest_route`, `GET /api/mobile_state`
+- `POST|DELETE /api/route`, `GET|POST /api/latest_route`, `GET /api/mobile_state`
 - `POST /api/device_position`
 - `GET /get_config`, `GET /get_telemetry_archive`, `GET /get_bearings`
 - The Socket.IO connection to the `/chasemapper` namespace
@@ -21,7 +21,7 @@ REST requests send the key as an `X-API-Key` header (an `api_key` query paramete
 ## Base Behavior
 
 - Success codes: `200`
-- Client errors: `400`, `401`, `404`, `409`, `429`
+- Client errors: `400`, `401`, `404`, `409`, `422`, `429`
 - Server/upstream errors: `500`, `502`
 
 Common error payload shape:
@@ -36,6 +36,8 @@ Common error payload shape:
 `retry_after_s` is present for `429` rate-limit responses.
 
 `409` is only returned by `POST /api/device_position`, when another live connection currently owns that `client_id`'s car (see below).
+
+`422` is only returned by `POST /api/route`, when no road connects the two points, for example a landing at sea.
 
 ## JSON Schemas
 
@@ -146,6 +148,15 @@ Response schema:
 a `shortest`-labelled entry. The desktop web app computes its own turn list
 client-side (Leaflet Routing Machine) and ignores these fields, but mobile
 clients have no equivalent, so the backend provides them pre-normalized.
+
+#### DELETE /api/route?client_id=<id>
+
+Forgets the route stored for that client, so `GET /api/mobile_state` stops returning it. Send it when the user stops routing.
+
+- `200 {"status": "ok"}`, also when nothing was stored, so it is safe to repeat
+- `400` - `client_id` is missing
+
+A `POST /api/route` still being computed when the `DELETE` arrives stores its route afterwards. A client that stopped routing in the meantime should send the `DELETE` again once that `POST` returns.
 
 ### 2) GET /api/latest_route
 
@@ -335,7 +346,7 @@ Full history per tracked payload (`telem`, `path`, `pred_path`, `pred_landing`, 
 ### Timeouts
 
 - `GET /api/mobile_state`: client timeout `3s`
-- `POST /api/route`: client timeout `8-10s`
+- `POST|DELETE /api/route`: client timeout `8-10s`
 - `GET /api/latest_route`: client timeout `3s`
 - `GET /get_config`: client timeout `3s`
 - `GET /get_telemetry_archive`: client timeout `8s` (can be large)
@@ -356,6 +367,9 @@ Full history per tracked payload (`telem`, `path`, `pred_path`, `pred_landing`, 
 - `409` (`POST /api/device_position` only):
   - not a failure - another live connection is already delivering this car's positions
   - do not retry, and do not count towards the circuit breaker.
+- `422` (`POST /api/route` only):
+  - do not retry the same points, and do not count towards the circuit breaker
+  - a later recompute is fine, since the predicted landing moves.
 
 ### Circuit Breaker Recommendation
 

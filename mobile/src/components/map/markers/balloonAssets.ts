@@ -27,13 +27,16 @@ export const TARGET_ASSETS: Record<BalloonColour, number> = {
   purple: require('../../../../assets/balloon/target-purple.png'),
 };
 
+// Points on the ground: a landed payload, a predicted landing or burst.
+export const GROUND_GLYPH_SIZE = { width: 26, height: 26 };
+
 export const BURST_ASSET: number = require('../../../../assets/balloon/balloon-pop.png');
 
 // Matches static/js/settings.js's parachute_min_alt — below this the payload is
 // treated as landed and shown with the small ground-icon rather than a parachute.
-export const PARACHUTE_MIN_ALT_M = 300;
+const PARACHUTE_MIN_ALT_M = 300;
 
-export type FlightPhase = 'ascending' | 'descending' | 'landed';
+type FlightPhase = 'ascending' | 'descending' | 'landed';
 
 export function flightPhase(altitudeM: number, velV: number): FlightPhase {
   if (altitudeM < PARACHUTE_MIN_ALT_M) return 'landed';

@@ -1,299 +1,145 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Touchable } from '../../components/ui/Touchable';
-import { ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { ListRow } from '../../components/ui/ListRow';
 import { ScreenContainer } from '../../components/ui/ScreenContainer';
-import { BodyText, MonoText } from '../../components/ui/Text';
-import { Dropdown } from '../../components/ui/Dropdown';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
-import { useSettingsStore } from '../../store/settingsStore';
-import { useConnectionStore } from '../../store/connectionStore';
-import { useConfigStore } from '../../store/configStore';
-import { useLocationShareStore } from '../../store/locationShareStore';
+import { Segmented } from '../../components/ui/Segmented';
+import { BodyText } from '../../components/ui/Text';
 import { emitClientSettingsUpdate } from '../../api/socket';
-import { colors, fonts, spacing } from '../../theme/tokens';
+import { useConfigStore } from '../../store/configStore';
+import { useConnectionStore } from '../../store/connectionStore';
+import { useLocationShareStore } from '../../store/locationShareStore';
+import { useSettingsStore } from '../../store/settingsStore';
+import { colors, fontSizes, layout, radii, spacing } from '../../theme/tokens';
+import { summarizeConnection, type ConnectionSummary } from '../../utils/connectionSummary';
 import type { UnitSystem } from '../../utils/units';
+import { normalizeServerUrl, serverUrlError } from './serverUrl';
+import { SettingsField } from './SettingsField';
+import { SettingsGroup } from './SettingsGroup';
 
 const UNIT_OPTIONS: { value: UnitSystem; label: string }[] = [
   { value: 'metric', label: 'Metric' },
   { value: 'imperial', label: 'Imperial' },
 ];
 
-const STATUS_LABEL: Record<string, string> = {
-  disconnected: 'Disconnected',
-  connecting: 'Connecting…',
-  connected: 'Connected',
-  reconnecting: 'Reconnecting…',
-  error: 'Connection error',
+const TONE_COLOR: Record<ConnectionSummary['tone'], string> = {
+  ok: colors.success,
+  pending: colors.textFaint,
+  problem: colors.error,
 };
 
-// M6 renders Settings as a flat, borderless list grouped under all-caps section
-// headers with divider lines between rows — not boxed cards. `last` suppresses the
-// divider on a section's final row, matching the mockup exactly.
-function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <View style={styles.section}>
-      <MonoText style={styles.sectionTitle}>{title}</MonoText>
-      {children}
-    </View>
-  );
-}
-
-function Row({
-  label,
-  children,
-  last,
-}: {
-  label: string;
-  children: ReactNode;
-  last?: boolean;
-}) {
-  return (
-    <View style={[styles.row, !last && styles.rowDivider]}>
-      <BodyText style={styles.rowLabel}>{label}</BodyText>
-      {children}
-    </View>
-  );
-}
-
-function ValueText({ children, accent }: { children: ReactNode; accent?: boolean }) {
-  return <MonoText style={[styles.value, accent && styles.valueAccent]}>{children}</MonoText>;
-}
-
-function IntervalValue({ value, onCommit }: { value: number | undefined; onCommit: (seconds: number) => void }) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(value != null ? String(value) : '');
-
-  useEffect(() => {
-    if (!editing) setDraft(value != null ? String(value) : '');
-  }, [value, editing]);
-
-  if (editing) {
-    return (
-      <TextInput
-        style={styles.valueInput}
-        value={draft}
-        onChangeText={setDraft}
-        keyboardType="numeric"
-        autoFocus
-        onBlur={() => {
-          setEditing(false);
-          const n = Number(draft);
-          if (Number.isFinite(n) && n > 0) onCommit(n);
-        }}
-      />
-    );
-  }
-
-  return (
-    <Touchable hitSlop={12} onPress={() => setEditing(true)}>
-      <ValueText>{value != null ? `${value}s` : '—'}</ValueText>
-    </Touchable>
-  );
-}
+// Same minimum as the web settings form.
+const MIN_INTERVAL_S = 5;
+const intervalError = (text: string) =>
+  /^\d+$/.test(text) && Number(text) >= MIN_INTERVAL_S ? null : `${MIN_INTERVAL_S} or more`;
 
 export function SettingsScreen() {
-  const serverUrl = useSettingsStore((s) => s.serverUrl);
-  const apiKey = useSettingsStore((s) => s.apiKey);
-  const chaserName = useSettingsStore((s) => s.chaserName);
-  const units = useSettingsStore((s) => s.units);
-  const shareLocation = useSettingsStore((s) => s.shareLocation);
-  const setServerUrl = useSettingsStore((s) => s.setServerUrl);
-  const setApiKey = useSettingsStore((s) => s.setApiKey);
-  const setChaserName = useSettingsStore((s) => s.setChaserName);
-  const setUnits = useSettingsStore((s) => s.setUnits);
-  const setShareLocation = useSettingsStore((s) => s.setShareLocation);
-  const locationShareError = useLocationShareStore((s) => s.error);
-  const status = useConnectionStore((s) => s.status);
-  const connectedChasers = useConnectionStore((s) => s.connectedChasers);
-  const lastError = useConnectionStore((s) => s.lastError);
-  // The server refuses a missing/wrong key with a connect_error of "unauthorized"
-  // and Socket.IO doesn't retry after that, so say why instead of a generic error.
-  const isUnauthorized = status === 'error' && !!lastError && lastError.includes('unauthorized');
+  const settings = useSettingsStore();
+  const { status, lastError, connectedChasers } = useConnectionStore();
   const config = useConfigStore((s) => s.config);
+  const locationShareError = useLocationShareStore((s) => s.error);
 
-  const [editingServerUrl, setEditingServerUrl] = useState(false);
-  const [serverUrlDraft, setServerUrlDraft] = useState(serverUrl);
-  const [editingApiKey, setEditingApiKey] = useState(false);
-  const [apiKeyDraft, setApiKeyDraft] = useState(apiKey ?? '');
-  const [editingChaserName, setEditingChaserName] = useState(false);
-  const [chaserNameDraft, setChaserNameDraft] = useState(chaserName);
+  const connection = summarizeConnection(settings.serverUrl, status, lastError);
+  const connected = status === 'connected';
+  const canEditServer = connected && config !== null;
 
   return (
     <ScreenContainer>
       <ScreenHeader title="Settings" />
-      <ScrollView contentContainerStyle={styles.content}>
-        <SettingsSection title="APPEARANCE">
-          <Row label="Theme">
-            <ValueText accent>Dark</ValueText>
-          </Row>
-          <Row label="Units" last>
-            <Dropdown value={units} options={UNIT_OPTIONS} onChange={setUnits} />
-          </Row>
-        </SettingsSection>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="interactive"
+        keyboardShouldPersistTaps="handled"
+      >
+        <SettingsGroup title="Server" footer={connection.help} footerIsError={connection.tone === 'problem'}>
+          <ListRow label="Status">
+            <View style={styles.status} accessible accessibilityLabel={`Server status: ${connection.label}`}>
+              <View style={[styles.dot, { backgroundColor: TONE_COLOR[connection.tone] }]} />
+              <BodyText style={styles.statusLabel}>{connection.label}</BodyText>
+            </View>
+          </ListRow>
+          {connected && (
+            <ListRow label="Devices connected" detail="Including this phone" value={String(connectedChasers)} />
+          )}
+          <SettingsField
+            label="Address"
+            value={settings.serverUrl}
+            onCommit={(url) => settings.setServerUrl(normalizeServerUrl(url))}
+            validate={serverUrlError}
+            placeholder="http://192.168.1.20:5001"
+            keyboardType="url"
+            autoCapitalize="none"
+            textContentType="URL"
+          />
+          <SettingsField
+            label="API key"
+            value={settings.apiKey ?? ''}
+            onCommit={(key) => settings.setApiKey(key || null)}
+            placeholder="None"
+            autoCapitalize="none"
+            secureTextEntry
+            last
+          />
+        </SettingsGroup>
 
-        <SettingsSection title="TRACKING">
-          <Row label="Prediction interval">
-            <IntervalValue
-              value={config?.pred_update_rate as number | undefined}
-              onCommit={(s) => emitClientSettingsUpdate({ pred_update_rate: s })}
-            />
-          </Row>
-          <Row label="APRS poll interval" last>
-            <IntervalValue
-              value={config?.aprs_poll_interval as number | undefined}
-              onCommit={(s) => emitClientSettingsUpdate({ aprs_poll_interval: s })}
-            />
-          </Row>
-        </SettingsSection>
-
-        <SettingsSection title="MY CHASE CAR">
-          <Row label="Callsign / name">
-            {editingChaserName ? (
-              <TextInput
-                style={styles.valueInput}
-                value={chaserNameDraft}
-                onChangeText={setChaserNameDraft}
-                autoCapitalize="characters"
-                autoCorrect={false}
-                autoFocus
-                onBlur={() => {
-                  setEditingChaserName(false);
-                  setChaserName(chaserNameDraft.trim());
-                }}
-              />
-            ) : (
-              <Touchable hitSlop={12} onPress={() => setEditingChaserName(true)}>
-                <ValueText>{chaserName || 'Not set'}</ValueText>
-              </Touchable>
-            )}
-          </Row>
-          <Row label="Share my live location" last={!locationShareError}>
+        <SettingsGroup title="My chase car" footer={locationShareError} footerIsError>
+          <SettingsField
+            label="Callsign or name"
+            value={settings.chaserName}
+            onCommit={settings.setChaserName}
+            placeholder="Not set"
+            autoCapitalize="characters"
+          />
+          <ListRow label="Share my live location" detail="Shows your car to other chasers" last>
             <Switch
-              value={shareLocation}
-              onValueChange={setShareLocation}
+              value={settings.shareLocation}
+              onValueChange={settings.setShareLocation}
               trackColor={{ true: colors.accent }}
               accessibilityLabel="Share my live location"
             />
-          </Row>
-          {locationShareError ? (
-            <View style={styles.errorNoteRow}>
-              <MonoText style={styles.errorNote}>{locationShareError}</MonoText>
-            </View>
-          ) : null}
-        </SettingsSection>
+          </ListRow>
+        </SettingsGroup>
 
-        <SettingsSection title="SERVER ACCESS">
-          <Row label="Server URL">
-            {editingServerUrl ? (
-              <TextInput
-                style={styles.valueInput}
-                value={serverUrlDraft}
-                onChangeText={setServerUrlDraft}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                autoFocus
-                onBlur={() => {
-                  setEditingServerUrl(false);
-                  setServerUrl(serverUrlDraft.trim().replace(/\/+$/, ''));
-                }}
-              />
-            ) : (
-              <Touchable hitSlop={12} onPress={() => setEditingServerUrl(true)}>
-                <ValueText>{serverUrl || 'Not set'}</ValueText>
-              </Touchable>
-            )}
-          </Row>
-          <Row label="API key">
-            {editingApiKey ? (
-              <TextInput
-                style={styles.valueInput}
-                value={apiKeyDraft}
-                onChangeText={setApiKeyDraft}
-                autoCapitalize="none"
-                autoCorrect={false}
-                secureTextEntry
-                autoFocus
-                onBlur={() => {
-                  setEditingApiKey(false);
-                  setApiKey(apiKeyDraft.trim() || null);
-                }}
-              />
-            ) : (
-              <Touchable hitSlop={12} onPress={() => setEditingApiKey(true)}>
-                <ValueText>{apiKey ? '••••••••' : 'Not set'}</ValueText>
-              </Touchable>
-            )}
-          </Row>
-          <Row label="Status" last>
-            <ValueText>
-              {isUnauthorized ? 'Invalid or missing API key' : STATUS_LABEL[status] ?? status}
-              {status === 'connected' ? ` · ${connectedChasers}` : ''}
-            </ValueText>
-          </Row>
-        </SettingsSection>
+        <SettingsGroup
+          title="Update intervals"
+          footer={canEditServer ? 'Applies to everyone on this server.' : 'Connect to the server to change these.'}
+        >
+          <SettingsField
+            label="Prediction"
+            value={config ? String(config.pred_update_rate) : ''}
+            onCommit={(seconds) => emitClientSettingsUpdate({ pred_update_rate: Number(seconds) })}
+            validate={intervalError}
+            unit="s"
+            placeholder="—"
+            keyboardType="number-pad"
+            editable={canEditServer}
+          />
+          <SettingsField
+            label="APRS polling"
+            value={config ? String(config.aprs_poll_interval) : ''}
+            onCommit={(seconds) => emitClientSettingsUpdate({ aprs_poll_interval: Number(seconds) })}
+            validate={intervalError}
+            unit="s"
+            placeholder="—"
+            keyboardType="number-pad"
+            editable={canEditServer}
+            last
+          />
+        </SettingsGroup>
+
+        <SettingsGroup title="Display">
+          <ListRow label="Units" last>
+            <Segmented value={settings.units} options={UNIT_OPTIONS} onChange={settings.setUnits} accessibilityLabel="Units" />
+          </ListRow>
+        </SettingsGroup>
       </ScrollView>
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    paddingHorizontal: spacing.xl,
-    paddingBottom: spacing.xxl,
-  },
-  section: {
-    marginTop: 10,
-  },
-  sectionTitle: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    color: colors.textMuted,
-    marginTop: 10,
-    marginBottom: 4,
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    minHeight: 48,
-    gap: spacing.md,
-    paddingVertical: 8,
-  },
-  rowDivider: {
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
-  },
-  rowLabel: {
-    fontSize: 15,
-    color: colors.text,
-  },
-  value: {
-    fontSize: 13,
-    color: colors.text,
-    flexShrink: 1,
-    textAlign: 'right',
-  },
-  valueAccent: {
-    color: colors.accent,
-    fontWeight: '700',
-  },
-  errorNoteRow: {
-    paddingBottom: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.06)',
-  },
-  errorNote: {
-    fontSize: 11,
-    color: colors.error,
-  },
-  valueInput: {
-    minWidth: 120,
-    textAlign: 'right',
-    fontFamily: fonts.monoMedium,
-    fontSize: 12,
-    color: colors.text,
-    padding: 0,
-  },
+  content: { paddingHorizontal: layout.screenPadding, paddingBottom: spacing.xxl },
+  status: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
+  dot: { width: 8, height: 8, borderRadius: radii.pill },
+  statusLabel: { fontSize: fontSizes.md },
 });

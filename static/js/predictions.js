@@ -100,15 +100,13 @@ function handlePrediction(data){
         balloon_positions[_callsign].pred_age = Date.now();
     }
 
-    if (typeof window !== 'undefined' && typeof window.cacheAprsPredictionMeta === 'function') {
-        window.cacheAprsPredictionMeta({
-            callsign: _callsign,
-            pred_path: _pred_path,
-            pred_landing: _pred_landing,
-            burst: _burst,
-            abort_landing: _abort_landing
-        });
-    }
+    cacheAprsPredictionMeta({
+        callsign: _callsign,
+        pred_path: _pred_path,
+        pred_landing: _pred_landing,
+        burst: _burst,
+        abort_landing: _abort_landing
+    });
 
     if (balloon_positions.hasOwnProperty(_callsign) == false){
         queuePendingPrediction(data);
@@ -143,8 +141,6 @@ function handlePrediction(data){
         balloon_positions[_callsign].abort_path = [];
         balloon_positions[_callsign].abort_marker = null;
     }
-    // Reset the prediction data age counter.
-    pred_data_age = 0.0;
 
     if (typeof updatePredictorDetailsPanel === 'function') {
         updatePredictorDetailsPanel(data);
@@ -155,10 +151,6 @@ function handlePrediction(data){
     try{
         if ((typeof window !== 'undefined') && (window.balloon_currently_chased === data.callsign) && (typeof window.updateChaseRouteIfActive === 'function')){
             window.updateChaseRouteIfActive(data.callsign, data.pred_landing);
-            // Sync the position tracking for car movement detection
-            if (typeof window.chase_car_position !== 'undefined' && window.chase_car_position.latest_data && window.chase_car_position.latest_data.length >= 2) {
-                window.last_route_calc_position = [window.chase_car_position.latest_data[0], window.chase_car_position.latest_data[1]];
-            }
         }
     }catch(e){ /* ignore */ }
 

@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import Svg, { Circle, Line, Path, Text as SvgText } from 'react-native-svg';
-import { colors } from '../../theme/tokens';
+import { colors, fonts } from '../../theme/tokens';
 
 // Ported from the "ChaseMapper Flight Deck" mockup's DOA Bearing Panel (desktop 08/08b,
 // mobile M10/M11) — fixed 200x200 viewBox regardless of rendered `size`, three
@@ -9,9 +9,15 @@ import { colors } from '../../theme/tokens';
 const VIEWBOX = 200;
 const CENTER = 100;
 const RINGS = [27, 54, 77];
+const CARDINALS = [
+  { label: 'N', x: CENTER, y: 15 },
+  { label: 'S', x: CENTER, y: 192 },
+  { label: 'E', x: 188, y: 103 },
+  { label: 'W', x: 12, y: 103 },
+];
 const WEDGE_HALF_WIDTH_DEG = 14; // decorative confidence cone, matches mockup's visual width
 
-export type DoaCompassSource = {
+type DoaCompassSource = {
   key: string;
   color: string;
   bearingDeg: number;
@@ -19,7 +25,7 @@ export type DoaCompassSource = {
 
 type Props = {
   sources: DoaCompassSource[];
-  size?: number;
+  size: number;
 };
 
 function toXY(bearingDeg: number, radius: number) {
@@ -36,7 +42,7 @@ function wedgePath(bearingDeg: number, radius: number): string {
   return `M${CENTER},${CENTER} L${p1.x.toFixed(1)},${p1.y.toFixed(1)} A${radius},${radius} 0 0 1 ${p2.x.toFixed(1)},${p2.y.toFixed(1)} Z`;
 }
 
-export function DoaCompass({ sources, size = 160 }: Props) {
+export function DoaCompass({ sources, size }: Props) {
   const isEmpty = sources.length === 0;
   const outerRing = RINGS[RINGS.length - 1];
 
@@ -67,10 +73,11 @@ export function DoaCompass({ sources, size = 160 }: Props) {
         );
       })}
 
-      <SvgText x={CENTER} y={15} textAnchor="middle" fill={colors.textMuted} fontFamily="IBMPlexMono_500Medium" fontSize={9.5}>N</SvgText>
-      <SvgText x={CENTER} y={192} textAnchor="middle" fill={colors.textMuted} fontFamily="IBMPlexMono_500Medium" fontSize={9.5}>S</SvgText>
-      <SvgText x={188} y={103} textAnchor="middle" fill={colors.textMuted} fontFamily="IBMPlexMono_500Medium" fontSize={9.5}>E</SvgText>
-      <SvgText x={12} y={103} textAnchor="middle" fill={colors.textMuted} fontFamily="IBMPlexMono_500Medium" fontSize={9.5}>W</SvgText>
+      {CARDINALS.map(({ label, x, y }) => (
+        <SvgText key={label} x={x} y={y} textAnchor="middle" fill={colors.textMuted} fontFamily={fonts.monoMedium} fontSize={10}>
+          {label}
+        </SvgText>
+      ))}
     </Svg>
   );
 }

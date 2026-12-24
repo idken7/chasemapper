@@ -13,11 +13,17 @@ global.$ = global.jQuery = require('jquery');
 // (see cesium-map.js) rather than touching a map library directly - a
 // minimal stub keeps this test about the sequencing logic, not Cesium.
 
-// renderRoutePanel() calls escapeHtml() (utils.js) for the callsign/turn text.
+// Text escaping, icons and route geometry.
 loadScript('utils.js');
 // Provides chasemapperAuthHeaders() for requests to this server.
 loadScript('auth.js');
 loadScript('chase_routing.js');
+loadScript('route_panel.js');
+
+// Provided by app_shell.js and ui_dialogs.js in the page.
+global.openPanel = jest.fn();
+global.closePanel = jest.fn();
+global.showAppToast = jest.fn();
 
 // Resolves after a handful of real microtask ticks, enough to drain the
 // multi-level .then() chains in fetchOsrmRoute/applyFetchedRoute. Plain
@@ -192,8 +198,7 @@ describe('fetchOsrmRoute', () => {
 describe('renderRoutePanel - floating footer visibility', () => {
   beforeEach(() => {
     document.body.innerHTML =
-      '<div id="routePanel"></div><div id="routePanelFooter"></div>' +
-      '<span id="telemReadoutAlt"></span><span id="telemReadoutDescent"></span><span id="telemReadoutEta">--</span>';
+      '<div id="routePanel"></div><div id="routePanelFooter"></div><div id="routingActivePill"></div>';
     window.balloon_currently_chased = 'KF6RFX-2';
     window.currentSelectedRoute = {
       distance: 1000,
@@ -209,7 +214,7 @@ describe('renderRoutePanel - floating footer visibility', () => {
   }
 
   test('collapsing the open panel shows the floating footer', () => {
-    window.openRoutePanel(); // resets route_panel_collapsed to false
+    window.openRoutePanel(); // resets isCollapsed to false
     $('.route-panel-collapse-btn').trigger('click'); // toggles it to true
 
     expect(footerVisible()).toBe(true);
@@ -226,7 +231,7 @@ describe('renderRoutePanel - floating footer visibility', () => {
 
   test('a background re-render after closing a collapsed panel does not resurrect the floating footer', () => {
     // Reproduces the reported bug: closeRoutePanel() hides the footer but
-    // never resets route_panel_collapsed, so a later renderRoutePanel() call
+    // never resets isCollapsed, so a later renderRoutePanel() call
     // triggered by something unrelated to the panel itself (e.g. the route
     // recalculating as the car moves - see advanceDisplayedRouteAlongIndex/
     // fetchOsrmRoute's own unconditional renderRoutePanel() calls) used to
@@ -267,9 +272,9 @@ describe('routing-active pill vs telemetry card overlap', () => {
 
   beforeEach(() => {
     document.body.innerHTML =
-      '<div id="routingActivePill"></div><div id="telemReadoutCard"></div><span id="chaseStatusETA">10m</span>';
+      '<div id="routingActivePill"></div><div id="telemReadoutCard"></div>';
     window.balloon_currently_chased = 'KF6RFX-2';
-    window.closeRoutePanel(); // ensures route_panel_open is false regardless of prior test state
+    window.closeRoutePanel(); // the panel must be closed regardless of prior test state
 
     jest.spyOn(window, 'getComputedStyle').mockImplementation((el) => {
       const real = realGetComputedStyle(el);
@@ -326,5 +331,36 @@ describe('routing-active pill vs telemetry card overlap', () => {
     window.renderRoutingActivePill();
 
     expect(pill.style.bottom).toBe('');
+  });
+});
+
+describe('setChaseTarget', () => {
+  beforeEach(() => {
+    document.body.innerHTML = '<div id="routePanel"></div><div id="routePanelFooter"></div><div id="routingActivePill" hidden></div>';
+    window.clearChaseRouteOnCesium = jest.fn();
+    window.balloon_positions = {};
+    window.balloon_currently_chased = 'A';
+    window.currentSelectedRoute = { distance: 100, duration: 60, instructions: [] };
+    renderRoutingActivePill();
+  });
+
+  test('switching callsign drops the old route', () => {
+    setChaseTarget('B');
+    expect(balloon_currently_chased).toBe('B');
+    expect(currentSelectedRoute).toBeNull();
+    expect(clearChaseRouteOnCesium).toHaveBeenCalled();
+    expect($('.routing-active-title').text()).toBe('Routing to B');
+  });
+
+  test("'none' stops routing and hides the pill", () => {
+    expect($('#routingActivePill').prop('hidden')).toBe(false);
+    setChaseTarget('none');
+    expect(balloon_currently_chased).toBe('none');
+    expect($('#routingActivePill').prop('hidden')).toBe(true);
+  });
+
+  test('the current callsign keeps its route', () => {
+    setChaseTarget('A');
+    expect(currentSelectedRoute).not.toBeNull();
   });
 });

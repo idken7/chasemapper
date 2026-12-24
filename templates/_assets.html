@@ -1,0 +1,5 @@
+{# URL of one of our own static files. Bump the version whenever any of them
+   changes, so browsers holding an old copy fetch the new one. #}
+{% macro asset(path) -%}
+{{ url_for('static', filename=path) }}?v=20261224e
+{%- endmacro %}

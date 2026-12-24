@@ -1,16 +1,40 @@
-import { useState } from 'react';
-import { Touchable } from '../../components/ui/Touchable';
-import { ActivityIndicator, StyleSheet, TextInput, View } from 'react-native';
-import * as Location from 'expo-location';
-import { HeadingText, MonoText } from '../../components/ui/Text';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { SheetField, SheetInput } from '../../components/sheets/SheetField';
+import { SheetLayout } from '../../components/sheets/SheetLayout';
+import { parseNumber } from '../../components/sheets/numberInput';
+import { Segmented } from '../../components/ui/Segmented';
 import { useTelemetryStore } from '../../store/telemetryStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { useRouteStore } from '../../store/routeStore';
+import { useRouteStore, type RouteStartMode } from '../../store/routeStore';
 import { ApiError, postRoute } from '../../api/client';
-import { colors, fonts, radii, spacing } from '../../theme/tokens';
+import { resolveRouteStart } from '../../api/routeStart';
+import { stopRoute } from '../../api/stopRoute';
+import type { RouteAlternative } from '../../api/types';
+import { spacing } from '../../theme/tokens';
 
-type StartPoint = 'chaseCar' | 'myGps' | 'manual';
-type Preference = 'fastest' | 'shortest';
+type Preference = RouteAlternative['label'];
+
+const START_POINTS: { value: RouteStartMode; label: string }[] = [
+  { value: 'chaseCar', label: 'Chase car' },
+  { value: 'myGps', label: 'My GPS' },
+  { value: 'manual', label: 'Manual' },
+];
+
+const PREFERENCES: { value: Preference; label: string }[] = [
+  { value: 'fastest', label: 'Fastest' },
+  { value: 'shortest', label: 'Shortest' },
+];
+
+function failureMessage(err: unknown): string {
+  if (!(err instanceof ApiError)) return err instanceof Error ? err.message : "Couldn't calculate a route";
+  // Status 0 is the client's own network, timeout or back-off failure.
+  if (err.status === 0) return "Can't reach the server. Check your signal and try again.";
+  if (err.status === 401) return 'The server refused the API key. Check it in Settings.';
+  if (err.status === 422) return 'No road leads to the predicted landing. It may be over water.';
+  if (err.status === 429) return `Too many requests. Try again in ${err.retryAfterS ?? 60} seconds.`;
+  return `Couldn't calculate a route: ${err.message}`;
+}
 
 type Props = {
   targetCallsign: string;
@@ -19,91 +43,49 @@ type Props = {
 
 // M12 — sheet, start routing.
 export function StartRoutingSheet({ targetCallsign, onDone }: Props) {
-  const ownCar = useTelemetryStore((s) => s.ownCar);
-  const primaryCar = useTelemetryStore((s) => s.primaryCar);
   const target = useTelemetryStore((s) => s.balloons[targetCallsign]);
   const serverUrl = useSettingsStore((s) => s.serverUrl);
   const apiKey = useSettingsStore((s) => s.apiKey);
   const clientId = useSettingsStore((s) => s.clientId);
-  const setAlternatives = useRouteStore((s) => s.setAlternatives);
-  const selectAlternative = useRouteStore((s) => s.selectAlternative);
+  const startRoute = useRouteStore((s) => s.startRoute);
 
-  const [startPoint, setStartPoint] = useState<StartPoint>('chaseCar');
+  const [startPoint, setStartPoint] = useState<RouteStartMode>('chaseCar');
   const [preference, setPreference] = useState<Preference>('fastest');
   const [manualLat, setManualLat] = useState('');
   const [manualLon, setManualLon] = useState('');
-  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // This device's own GPS fix, queried live — used both for the explicit "My GPS"
-  // option and as "Chase Car"'s fallback (see getStartPosition below) so a personal
-  // route always starts from where the phone actually is, not from primaryCar (a
-  // single hardware GPS shared by every client connected to the server, which may
-  // belong to a different vehicle entirely).
-  async function getDeviceGpsPosition(): Promise<{ lat: number; lon: number } | null> {
-    const { status } = await Location.requestForegroundPermissionsAsync();
-    if (status !== Location.PermissionStatus.GRANTED) return null;
-    const loc = await Location.getCurrentPositionAsync({});
-    return { lat: loc.coords.latitude, lon: loc.coords.longitude };
-  }
+  // Closing the sheet abandons a route that is still being calculated.
+  const abandoned = useRef(false);
+  useEffect(() => {
+    abandoned.current = false;
+    return () => {
+      abandoned.current = true;
+    };
+  }, []);
+
+  const lat = parseNumber(manualLat, -90, 90);
+  const lon = parseNumber(manualLon, -180, 180);
+  const manualStart = lat !== null && lon !== null ? { lat, lon } : null;
 
   const handleStart = async () => {
-    if (!target) return;
+    setSubmitted(true);
     setError(null);
+    if (!target) return setError(`No position received from ${targetCallsign} yet`);
+    if (!clientId) return setError('Still starting up. Try again in a moment.');
 
-    if (!clientId) {
-      setError('Still starting up — try again in a moment');
-      return;
-    }
+    // The fields already point out invalid coordinates.
+    if (startPoint === 'manual' && !manualStart) return;
 
-    let start: { lat: number; lon: number } | null = null;
-    setSubmitting(true);
+    setBusy(true);
     try {
-      if (startPoint === 'manual') {
-        const lat = Number(manualLat);
-        const lon = Number(manualLon);
-        if (Number.isFinite(lat) && Number.isFinite(lon)) {
-          start = { lat, lon };
-        } else {
-          setError('Enter a valid latitude and longitude');
-        }
-      } else if (startPoint === 'myGps') {
-        try {
-          start = await getDeviceGpsPosition();
-          if (!start) setError('Location permission denied');
-        } catch {
-          setError('Could not get your location');
-        }
-      } else {
-        // 'chaseCar': prefer this device's own GPS (ownCar once shared, else a
-        // fresh query) and only fall back to the shared hardware GPS as a last
-        // resort, so this never silently routes from an unrelated vehicle.
-        if (ownCar != null) {
-          start = { lat: ownCar.position[0], lon: ownCar.position[1] };
-        } else {
-          try {
-            start = await getDeviceGpsPosition();
-          } catch {
-            start = null;
-          }
-        }
-        if (!start && primaryCar?.lat != null && primaryCar?.lon != null) {
-          start = { lat: primaryCar.lat, lon: primaryCar.lon };
-        }
-        if (!start) setError('No chase car position available yet');
-      }
-    } finally {
-      if (!start) setSubmitting(false);
-    }
-
-    if (!start) return;
-
-    // Route to the predicted landing point, not the balloon's current in-flight
-    // position — while airborne that's mid-air and unreachable by road. Falls back
-    // to the live position only if no landing prediction has arrived yet.
-    const end = target.predLanding ?? target.telem.position;
-
-    try {
+      const start = startPoint === 'manual' ? manualStart : await resolveRouteStart(startPoint);
+      if (!start || abandoned.current) return;
+      // While airborne the balloon's own position is unreachable by road, so route to
+      // the predicted landing and use the live position only if there is none yet.
+      const end = target.predLanding ?? target.telem.position;
       const response = await postRoute(serverUrl, apiKey, {
         start_lat: start.lat,
         start_lon: start.lon,
@@ -111,160 +93,79 @@ export function StartRoutingSheet({ targetCallsign, onDone }: Props) {
         end_lon: end[1],
         client_id: clientId,
       });
-      setAlternatives(response.alternatives, targetCallsign, startPoint, startPoint === 'manual' ? start : null);
-      selectAlternative(preference);
+      if (abandoned.current) {
+        // The server has stored this route and would restore it after an app restart.
+        const { route, alternatives } = useRouteStore.getState();
+        if (!route?.geojson && !alternatives) stopRoute();
+        return;
+      }
+      startRoute({
+        alternatives: response.alternatives,
+        selectedLabel: preference,
+        targetCallsign,
+        startMode: startPoint,
+        manualStart,
+      });
       onDone();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Route computation failed');
+      setError(failureMessage(err));
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   };
 
   return (
-    <View style={styles.container}>
-      <HeadingText style={styles.title}>Start Routing</HeadingText>
-      <MonoText style={styles.subtitle}>
-        to {targetCallsign} ({target?.predLanding ? 'predicted landing' : 'live balloon position'})
-      </MonoText>
-
-      <MonoText style={styles.fieldLabel}>Start point</MonoText>
-      <View style={styles.segmented}>
-        {(['chaseCar', 'myGps', 'manual'] as StartPoint[]).map((option) => (
-          <Touchable
-            key={option}
-            style={[styles.segment, startPoint === option && styles.segmentActive]}
-            onPress={() => setStartPoint(option)}
-          >
-            <MonoText style={[styles.segmentLabel, startPoint === option && styles.segmentLabelActive]}>
-              {option === 'chaseCar' ? 'Chase Car' : option === 'myGps' ? 'My GPS' : 'Manual'}
-            </MonoText>
-          </Touchable>
-        ))}
-      </View>
+    <SheetLayout
+      title="Start routing"
+      subtitle={`To ${targetCallsign}, ${target?.predLanding ? 'predicted landing' : 'live balloon position'}`}
+      error={error}
+      action={{ label: busy ? 'Calculating route' : 'Start routing', onPress: handleStart, busy }}
+    >
+      <SheetField label="Start point">
+        <Segmented
+          accessibilityLabel="Start point"
+          value={startPoint}
+          options={START_POINTS}
+          onChange={setStartPoint}
+        />
+      </SheetField>
 
       {startPoint === 'manual' && (
-        <View style={styles.manualRow}>
-          <TextInput
-            style={styles.manualInput}
+        <View style={styles.coordinates}>
+          <SheetInput
+            label="Latitude"
+            style={styles.coordinate}
             value={manualLat}
             onChangeText={setManualLat}
-            placeholder="Latitude"
-            placeholderTextColor={colors.textFaint}
+            placeholder="42.2808"
             keyboardType="numbers-and-punctuation"
+            error={submitted && lat === null ? 'From -90 to 90' : null}
           />
-          <TextInput
-            style={styles.manualInput}
+          <SheetInput
+            label="Longitude"
+            style={styles.coordinate}
             value={manualLon}
             onChangeText={setManualLon}
-            placeholder="Longitude"
-            placeholderTextColor={colors.textFaint}
+            placeholder="-83.7430"
             keyboardType="numbers-and-punctuation"
+            error={submitted && lon === null ? 'From -180 to 180' : null}
           />
         </View>
       )}
 
-      <MonoText style={styles.fieldLabel}>Route preference</MonoText>
-      <View style={styles.prefRow}>
-        {(['fastest', 'shortest'] as Preference[]).map((option) => (
-          <Touchable
-            key={option}
-            style={[styles.prefPill, preference === option && styles.prefPillActive]}
-            onPress={() => setPreference(option)}
-          >
-            <MonoText style={[styles.prefLabel, preference === option && styles.prefLabelActive]}>
-              {option === 'fastest' ? 'Fastest' : 'Shortest'}
-            </MonoText>
-          </Touchable>
-        ))}
-      </View>
-
-      {error && <MonoText style={styles.error}>{error}</MonoText>}
-
-      <View style={styles.actions}>
-        <Touchable style={styles.cancelButton} onPress={onDone} disabled={submitting}>
-          <MonoText style={styles.cancelLabel}>Cancel</MonoText>
-        </Touchable>
-        <Touchable style={styles.startButton} onPress={handleStart} disabled={submitting || !target}>
-          {submitting ? <ActivityIndicator color={colors.accentText} /> : <MonoText style={styles.startLabel}>Start Routing</MonoText>}
-        </Touchable>
-      </View>
-    </View>
+      <SheetField label="Route preference">
+        <Segmented
+          accessibilityLabel="Route preference"
+          value={preference}
+          options={PREFERENCES}
+          onChange={setPreference}
+        />
+      </SheetField>
+    </SheetLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { paddingTop: 16, paddingHorizontal: 20, paddingBottom: 22 },
-  title: { fontSize: 15, marginBottom: 2, color: colors.white },
-  subtitle: { fontSize: 11, color: colors.textMuted, marginBottom: spacing.lg },
-  fieldLabel: { fontSize: 11.5, color: 'rgba(230,238,246,0.6)', marginBottom: 7 },
-  segmented: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderRadius: 11,
-    padding: 3,
-    gap: 2,
-    marginBottom: spacing.md,
-  },
-  segment: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    alignItems: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderRadius: 8,
-  },
-  segmentActive: { backgroundColor: colors.accent },
-  segmentLabel: { fontSize: 11, fontWeight: '700', color: 'rgba(230,238,246,0.6)' },
-  segmentLabelActive: { color: colors.accentText },
-  manualRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.md },
-  manualInput: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    padding: 10,
-    color: colors.text,
-    fontFamily: fonts.monoMedium,
-    fontSize: 12.5,
-  },
-  prefRow: { flexDirection: 'row', gap: spacing.sm, marginBottom: spacing.xl },
-  prefPill: {
-    paddingVertical: 8,
-    paddingHorizontal: 14,
-    borderRadius: 9,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  prefPillActive: { backgroundColor: colors.accent },
-  prefLabel: { fontSize: 11.5, fontWeight: '700', color: 'rgba(230,238,246,0.7)' },
-  prefLabelActive: { color: colors.accentText },
-  error: { color: colors.error, fontSize: 11.5, marginBottom: spacing.sm },
-  actions: { flexDirection: 'row', gap: 10 },
-  cancelButton: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 9,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  cancelLabel: { color: 'rgba(230,238,246,0.8)', fontWeight: '600', fontSize: 13 },
-  startButton: {
-    flexGrow: 1,
-    flexShrink: 1,
-    flexBasis: 0,
-    minWidth: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 12,
-    borderRadius: 9,
-    backgroundColor: colors.accent,
-  },
-  startLabel: { color: colors.accentText, fontWeight: '700', fontSize: 13 },
+  coordinates: { flexDirection: 'row', gap: spacing.md },
+  coordinate: { flex: 1 },
 });

@@ -1,0 +1,163 @@
+{# Dialogs for index.html. Shared behaviour is in static/js/modals.js, styles in static/css/modals.css. #}
+{% macro summary_rows(rows) -%}
+{% for label, id in rows %}
+        <div class="recovery-row"><span class="recovery-label">{{ label }}</span><span class="recovery-value" id="aprsCallsignSummary{{ id }}">—</span></div>
+{% endfor %}
+{%- endmacro %}
+
+<div id="recoveryModal" class="recovery-modal">
+    {# No scrim dismissal: a stray tap would lose a half-written report. #}
+    <div class="recovery-modal-backdrop"></div>
+    <div class="recovery-modal-card" role="dialog" aria-modal="true" aria-labelledby="recoveryModalTitle" tabindex="-1">
+        <div class="recovery-modal-header">
+            <h3 id="recoveryModalTitle" class="recovery-modal-title">Mark payload recovered</h3>
+        </div>
+        <div class="recovery-modal-body">
+            <label class="recovery-check-row" for="recoverySuccessful">
+                <span>Recovery successful</span>
+                <input type="checkbox" id="recoverySuccessful" checked>
+            </label>
+            <div class="recovery-input-row">
+                <label for="customRecoveryTitle">Title</label>
+                <div class="input-right">
+                    <input type="text" id="customRecoveryTitle" class="form-control" autocomplete="off">
+                </div>
+            </div>
+            <div class="recovery-input-row" id="recoveryPositionField">
+                <label for="recoveryPosition">Position (latitude, longitude)</label>
+                <div class="input-right">
+                    <input type="text" id="recoveryPosition" class="form-control mono" autocomplete="off">
+                    <button type="button" class="btn btn-secondary" id="recoveryUseCarPositionBtn">Use my position</button>
+                </div>
+            </div>
+            <div class="recovery-input-row">
+                <label for="customRecoveryMessage">Notes</label>
+                <div class="input-right">
+                    <textarea id="customRecoveryMessage" class="form-control" placeholder="Landed in open field, easy access from Rd 12…" rows="3"></textarea>
+                </div>
+            </div>
+        </div>
+        <div class="recovery-modal-footer">
+            <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
+            <button type="button" class="btn btn-primary" id="recoveryModalSubmitBtn">Confirm recovery</button>
+        </div>
+    </div>
+</div>
+
+<div id="aprsPredictionModal" class="recovery-modal">
+    <div class="recovery-modal-backdrop" data-modal-close></div>
+    <div class="recovery-modal-card" role="dialog" aria-modal="true" aria-labelledby="aprsPredictionModalTitle" tabindex="-1">
+        <div class="recovery-modal-header">
+            <h3 id="aprsPredictionModalTitle" class="recovery-modal-title">Prediction settings</h3>
+        </div>
+        <div class="recovery-modal-body">
+            <div class="recovery-input-row" id="aprsPredictionBurstAltField">
+                <label for="aprsPredictionBurstAlt">Burst altitude (m)</label>
+                <div class="input-right">
+                    <input type="number" id="aprsPredictionBurstAlt" class="form-control mono" min="0" step="1" inputmode="numeric">
+                </div>
+            </div>
+            <div class="recovery-input-row" id="aprsPredictionDescentRateField">
+                <label for="aprsPredictionDescentRate">Descent rate (m/s)</label>
+                <div class="input-right">
+                    <input type="number" id="aprsPredictionDescentRate" class="form-control mono" min="0" step="0.1" inputmode="decimal">
+                </div>
+            </div>
+        </div>
+        <div class="recovery-modal-footer">
+            <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
+            <button type="button" class="btn btn-primary" id="aprsPredictionModalSubmitBtn">Save override</button>
+        </div>
+    </div>
+</div>
+
+<div id="aprsCallsignModal" class="recovery-modal">
+    <div class="recovery-modal-backdrop" data-modal-close></div>
+    <div class="recovery-modal-card" role="dialog" aria-modal="true" aria-labelledby="aprsCallsignModalTitle" tabindex="-1">
+        <div class="recovery-modal-header">
+            <h3 id="aprsCallsignModalTitle" class="recovery-modal-title">Callsign summary</h3>
+        </div>
+        <div class="recovery-modal-body">
+            {{ summary_rows([('Last APRS packet', 'Packet')]) }}
+            <section class="aprs-summary-section">
+                <h4>Telemetry</h4>
+                {{ summary_rows([('Freshness', 'Freshness'), ('Position', 'Position'), ('Altitude', 'Alt'), ('Speed', 'Speed'),
+                                 ('Ascent', 'Ascent'), ('Range', 'Range'), ('Azimuth', 'Az'), ('Elevation', 'El')]) }}
+            </section>
+            <section class="aprs-summary-section">
+                <h4>Prediction</h4>
+                {{ summary_rows([('Prediction age', 'PredAge'), ('Last prediction', 'PredTime'), ('Path points', 'PredPoints'),
+                                 ('Max altitude', 'MaxAlt'), ('Descent TTL', 'TTL'), ('ETA to landing', 'ETA')]) }}
+            </section>
+            <section class="aprs-summary-section">
+                <h4>Landing</h4>
+                {{ summary_rows([('Landing estimate', 'Landing'), ('Landing range', 'LandingRange'),
+                                 ('Burst estimate', 'Burst'), ('Abort landing', 'Abort')]) }}
+            </section>
+        </div>
+        <div class="recovery-modal-footer">
+            <button type="button" class="btn btn-secondary" data-modal-close>Close</button>
+        </div>
+    </div>
+</div>
+
+<div id="chaseRoutingModal" class="recovery-modal">
+    <div class="recovery-modal-backdrop" data-modal-close></div>
+    <div class="recovery-modal-card" role="dialog" aria-modal="true" aria-labelledby="chaseRoutingModalTitle" aria-describedby="chaseRoutingModalDescription" tabindex="-1">
+        <div class="recovery-modal-header">
+            <h3 id="chaseRoutingModalTitle" class="recovery-modal-title">Start routing</h3>
+            <p id="chaseRoutingModalDescription" class="recovery-modal-subtitle">Drive to a balloon’s predicted landing point.</p>
+        </div>
+        <div class="recovery-modal-body">
+            <div class="recovery-input-row" id="chaseCallsField">
+                <label for="chaseCalls">Callsign</label>
+                <div class="input-right">
+                    <select id="chaseCalls" class="form-control mono"></select>
+                </div>
+            </div>
+            <div class="recovery-input-row" id="startPointField">
+                <span class="recovery-field-label" id="startPointLabel">Start point</span>
+                <div class="pill-toggle-group" id="startModeGroup" role="group" aria-labelledby="startPointLabel" aria-describedby="startPointHint">
+                    <button type="button" class="pill-toggle-btn" data-start-mode="chasecar">Chase car</button>
+                    <button type="button" class="pill-toggle-btn" data-start-mode="gps">My GPS</button>
+                    <button type="button" class="pill-toggle-btn" data-start-mode="manual">Manual</button>
+                </div>
+                <p id="startPointHint" class="recovery-field-hint" aria-live="polite"></p>
+            </div>
+            <div class="recovery-input-row" id="manualStartDiv" hidden>
+                <span class="recovery-field-label">Coordinates</span>
+                <div class="input-right">
+                    <input type="text" id="manualLat" class="form-control mono" placeholder="Latitude" aria-label="Start latitude" autocomplete="off">
+                    <input type="text" id="manualLon" class="form-control mono" placeholder="Longitude" aria-label="Start longitude" autocomplete="off">
+                </div>
+            </div>
+            <div class="recovery-input-row">
+                <span class="recovery-field-label" id="routePreferenceLabel">Route preference</span>
+                <div class="pill-toggle-group" id="routePreferenceGroup" role="group" aria-labelledby="routePreferenceLabel">
+                    <button type="button" class="pill-toggle-btn" data-route-preference="fastest">Fastest</button>
+                    <button type="button" class="pill-toggle-btn" data-route-preference="shortest">Shortest</button>
+                </div>
+            </div>
+        </div>
+        <div class="recovery-modal-footer">
+            <button type="button" class="btn btn-secondary" data-modal-close>Cancel</button>
+            <button type="button" class="btn btn-primary" id="startChaseBtn">Start routing</button>
+        </div>
+    </div>
+</div>
+
+<div id="destructiveConfirmModal" class="recovery-modal">
+    <div class="recovery-modal-backdrop" data-modal-close></div>
+    <div class="recovery-modal-card" role="alertdialog" aria-modal="true" aria-labelledby="destructiveConfirmModalTitle" aria-describedby="destructiveConfirmModalMessage" tabindex="-1">
+        <div class="recovery-modal-header">
+            <h3 id="destructiveConfirmModalTitle" class="recovery-modal-title">Confirm action</h3>
+        </div>
+        <div class="recovery-modal-body">
+            <p id="destructiveConfirmModalMessage">Are you sure?</p>
+        </div>
+        <div class="recovery-modal-footer">
+            <button type="button" class="btn btn-secondary" id="destructiveConfirmModalCancelBtn" data-modal-close data-initial-focus>Cancel</button>
+            <button type="button" class="btn btn-danger" id="destructiveConfirmModalSubmitBtn">Confirm</button>
+        </div>
+    </div>
+</div>

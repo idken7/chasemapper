@@ -6,12 +6,7 @@
 //
 
 // Global map settings
-var prediction_opacity = 0.6;
 var parachute_min_alt = 300; // Show the balloon as a 'landed' payload below this altitude.
-
-var car_bad_age = 5.0;
-var payload_bad_age = 30.0;
-
 
 // Chase Mapper Configuration Parameters.
 // These are dummy values which will be populated on startup.
@@ -119,172 +114,6 @@ function captureLocalDisplaySettings(){
     });
 }
 
-// APRS UI state cache keyed by uppercased callsign.
-var aprs_telemetry_cache = {};
-var aprs_last_rx_ms = {};
-var aprs_refresh_pending = {};
-var aprs_prediction_meta_cache = {};
-var APRS_DETAIL_FIELDS = [
-    {label: 'Alt', className: 'aprs-val-alt'},
-    {label: 'Speed', className: 'aprs-val-speed'},
-    {label: 'Ascent', className: 'aprs-val-ascent'},
-    {label: 'Az', className: 'aprs-val-az'},
-    {label: 'El', className: 'aprs-val-el'},
-    {label: 'Range', className: 'aprs-val-range'}
-];
-
-// Cache for frequently accessed DOM elements to reduce selector overhead
-var _aprsListCache = null;
-var _aprsPredictionModalCache = null;
-var _aprsStatusDotCache = null;
-
-function getAprsListElement() {
-    if (_aprsListCache === null) {
-        _aprsListCache = $('#aprsList');
-    }
-    return _aprsListCache;
-}
-
-function getAprsPredictionModal() {
-    if (_aprsPredictionModalCache === null) {
-        _aprsPredictionModalCache = $('#aprsPredictionModal');
-    }
-    return _aprsPredictionModalCache;
-}
-
-function getAprsStatusDotElement() {
-    if (_aprsStatusDotCache === null) {
-        _aprsStatusDotCache = $('#aprsStatusDot');
-    }
-    return _aprsStatusDotCache;
-}
-
-function normalizeCallsign(value) {
-    return (value || '').toString().toUpperCase();
-}
-
-function createAprsActionButton(htmlIcon, fallbackLabel, csKey, btnClass, testSuffix, title, ariaLabel) {
-    return $('<button type="button">')
-        .html(htmlIcon + '<span class="' + fallbackLabel + '">'
-            + (fallbackLabel === 'aprs-follow-fallback' ? 'Follow' :
-               fallbackLabel === 'aprs-refresh-fallback' ? 'Refresh' :
-               fallbackLabel === 'aprs-recovery-fallback' ? 'Recover' :
-               fallbackLabel === 'aprs-settings-fallback' ? 'Settings' :
-               fallbackLabel === 'aprs-view-fallback' ? 'View' :
-               fallbackLabel === 'aprs-remove-fallback' ? 'Remove' : fallbackLabel) + '</span>')
-        .addClass('btn btn-sm ' + btnClass)
-        .data('callsign', csKey)
-        .attr('title', title)
-        .attr('aria-label', ariaLabel)
-        .attr('data-test', 'aprs-' + testSuffix + '-' + csKey);
-}
-
-function getAprsStatusTimeoutMs() {
-    return 60000;
-}
-
-function parseAprsPacketTimeMs(telem) {
-    if (!telem) {
-        return NaN;
-    }
-
-    var rawTime = telem.packet_time || telem.time_dt || telem.timestamp || null;
-    if (!rawTime) {
-        return NaN;
-    }
-
-    var ts = new Date(rawTime);
-    if (isNaN(ts.getTime())) {
-        return NaN;
-    }
-
-    return ts.getTime();
-}
-
-function setAprsStatusDot(state, titleText) {
-    var dot = getAprsStatusDotElement();
-    if (dot.length === 0) {
-        return;
-    }
-    dot.removeClass('aprs-status-good aprs-status-broken aprs-status-connecting');
-    if (state === 'good') {
-        dot.addClass('aprs-status-good');
-    } else if (state === 'broken') {
-        dot.addClass('aprs-status-broken');
-    } else {
-        dot.addClass('aprs-status-connecting');
-    }
-    dot.attr('title', titleText || 'APRS status');
-}
-
-function updateAprsStatusIndicator() {
-    var calls = chase_config.aprs_callsigns || [];
-    if (calls.length === 0) {
-        setAprsStatusDot('broken', 'APRS status: broken (no callsigns configured)');
-        return;
-    }
-
-    var now = Date.now();
-    var timeoutMs = getAprsStatusTimeoutMs();
-    var anySeen = false;
-    var anyFresh = false;
-
-    calls.forEach(function(cs) {
-        var key = normalizeCallsign(cs);
-        if (!key) {
-            return;
-        }
-        if (aprs_last_rx_ms.hasOwnProperty(key)) {
-            anySeen = true;
-            if ((now - aprs_last_rx_ms[key]) <= timeoutMs) {
-                anyFresh = true;
-            }
-        }
-    });
-
-    if (anyFresh) {
-        setAprsStatusDot('good', 'APRS status: good (receiving data)');
-    } else if (anySeen) {
-        setAprsStatusDot('connecting', 'APRS status: stale (no recent APRS data)');
-    } else {
-        setAprsStatusDot('broken', 'APRS status: broken (no APRS data yet)');
-    }
-}
-
-function getAprsReferencePosition() {
-    if (typeof chase_car_position !== 'undefined' && chase_car_position.latest_data && chase_car_position.latest_data.length === 3) {
-        return {
-            lat: chase_car_position.latest_data[0],
-            lon: chase_car_position.latest_data[1],
-            alt: chase_car_position.latest_data[2]
-        };
-    }
-
-    if (typeof chase_config !== 'undefined' && chase_config.default_lat !== undefined && chase_config.default_lon !== undefined) {
-        return {
-            lat: parseFloat(chase_config.default_lat),
-            lon: parseFloat(chase_config.default_lon),
-            alt: parseFloat(chase_config.default_alt || 0)
-        };
-    }
-
-    return null;
-}
-
-function getAprsTimezone() {
-    var tz = (chase_config.aprs_timezone || 'local').toString().trim();
-    if (tz === '' || tz.toLowerCase() === 'local') {
-        return null;
-    }
-
-    try {
-        new Intl.DateTimeFormat(undefined, {timeZone: tz});
-        return tz;
-    } catch (e) {
-        return null;
-    }
-}
-
 function populateTimezoneOptions() {
     var list = $('#timezoneOptions');
     if (list.length === 0 || list.children().length > 0) {
@@ -304,108 +133,25 @@ function populateTimezoneOptions() {
         zones = ['UTC', 'America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'];
     }
 
-    zones.slice(0, 200).forEach(function(tz) {
+    zones.forEach(function(tz) {
         list.append($('<option>').attr('value', tz));
     });
 }
 
-function createAprsDetailRow(label, valueClass) {
-    var row = $('<div>').addClass('aprs-detail-row');
-    row.append($('<span>').addClass('aprs-detail-label').text(label));
-    row.append($('<span>').addClass('aprs-detail-value ' + valueClass).text('\u2014'));
-    return row;
-}
-
-function createAprsDetailGrid() {
-    var detailGrid = $('<div>').addClass('aprs-detail-grid mt-1');
-    APRS_DETAIL_FIELDS.forEach(function(field) {
-        detailGrid.append(createAprsDetailRow(field.label, field.className));
-    });
-    return detailGrid;
-}
-
-function getAprsPredictionOverrides() {
-    if (!chase_config.aprs_prediction_overrides || typeof chase_config.aprs_prediction_overrides !== 'object') {
-        chase_config.aprs_prediction_overrides = {};
-    }
-    if (typeof chase_config.cesium_map_mode !== 'string' || chase_config.cesium_map_mode.length === 0) {
-        try {
-            chase_config.cesium_map_mode = localStorage.getItem('chasemapper_cesium_map_mode') || 'standard';
-        } catch (e) {
-            chase_config.cesium_map_mode = 'standard';
-        }
-    }
-
-    return chase_config.aprs_prediction_overrides;
-}
-
-function getAprsPredictionOverride(csKey) {
-    var key = normalizeCallsign(csKey);
-    if (!key) {
-        return {};
-    }
-
-    var overrides = getAprsPredictionOverrides();
-    var entry = overrides[key];
-    if (!entry || typeof entry !== 'object') {
-        return {};
-    }
-
-    return entry;
-}
-
-function normalizeAprsPredictionNumber(value, fallback) {
-    var parsed = parseFloat(value);
-    if (isNaN(parsed) || !isFinite(parsed)) {
-        return fallback;
-    }
-    return parsed;
-}
-
 function setPredictorModelDisplay(model, modelTime) {
     $('#predictorModelValue').text(model || 'Disabled');
-    if (typeof modelTime === 'string' && modelTime.length > 0) {
-        $('#predictorModelTimeValue').text(modelTime);
-    } else if (typeof modelTime !== 'undefined' && modelTime !== null) {
-        $('#predictorModelTimeValue').text(String(modelTime));
-    } else if (!$('#predictorModelTimeValue').text()) {
-        $('#predictorModelTimeValue').text('—');
+    // Progress updates carry no time; keep showing the last one.
+    if (modelTime !== undefined) {
+        $('#predictorModelTimeValue').text(modelTime === '—' ? '' : modelTime);
     }
-}
-
-function formatPredictorAltitude(altM) {
-    var units = chase_config.unitselection || 'metric';
-    altM = parseFloat(altM);
-    if (isNaN(altM)) {
-        return '—';
-    }
-    return (units === 'imperial') ? ((altM * 3.28084).toFixed(0) + ' ft') : (altM.toFixed(0) + ' m');
-}
-
-function formatPredictorRate(rateMs) {
-    var units = chase_config.unitselection || 'metric';
-    rateMs = parseFloat(rateMs);
-    if (isNaN(rateMs)) {
-        return '—';
-    }
-    return (units === 'imperial') ? ((rateMs * 196.850394).toFixed(0) + ' ft/min') : (rateMs.toFixed(1) + ' m/s');
-}
-
-function formatPredictorSpeed(speedMs) {
-    var units = chase_config.unitselection || 'metric';
-    speedMs = parseFloat(speedMs);
-    if (isNaN(speedMs)) {
-        return '—';
-    }
-    return (units === 'imperial') ? ((speedMs * 2.236936).toFixed(0) + ' mph') : ((speedMs * 3.6).toFixed(0) + ' kph');
 }
 
 function updatePredictorDetailsPanel(data) {
     var inputs = data && data.pred_inputs;
     if (inputs && typeof inputs === 'object' && Object.keys(inputs).length > 0) {
-        $('#predAscentRateValue').text(formatPredictorRate(inputs.ascent_rate));
-        $('#predDescentRateValue').text(formatPredictorRate(inputs.descent_rate));
-        $('#predBurstAltitudeValue').text(formatPredictorAltitude(inputs.burst_altitude));
+        $('#predAscentRateValue').text(formatVerticalRate(inputs.ascent_rate));
+        $('#predDescentRateValue').text(formatVerticalRate(inputs.descent_rate));
+        $('#predBurstAltitudeValue').text(formatAltitude(inputs.burst_altitude));
 
         var lat = parseFloat(inputs.launch_lat);
         var lon = parseFloat(inputs.launch_lon);
@@ -442,9 +188,9 @@ function updatePredictorDetailsPanel(data) {
     sortedProfile.forEach(function(level) {
         var direction = parseFloat(level.direction_deg) || 0;
         var $row = $('<tr>');
-        $row.append($('<td>').text(formatPredictorAltitude(level.altitude_m)));
-        $row.append($('<td>').text(formatPredictorSpeed(level.speed_ms)));
-        var $dirCell = $('<td>').addClass('wind-direction-cell');
+        $row.append($('<td>').text(formatAltitude(level.altitude_m)));
+        $row.append($('<td>').text(formatSpeed(level.speed_ms)));
+        var $dirCell = $('<td>');
         $dirCell.append($('<span>').addClass('wind-direction-arrow').css('transform', 'rotate(' + direction + 'deg)'));
         $dirCell.append(document.createTextNode(' ' + direction.toFixed(0) + '°'));
         $row.append($dirCell);
@@ -527,328 +273,7 @@ function showDestructiveConfirmModal(title, message, confirmLabel, confirmCallba
     $('#destructiveConfirmModalMessage').text(message || 'Are you sure?');
     $('#destructiveConfirmModalSubmitBtn').text(confirmLabel || 'Confirm');
 
-    var $modal = $('#destructiveConfirmModal');
-    $modal.addClass('is-open').attr('aria-hidden', 'false');
-    window.requestAnimationFrame(function() {
-        $modal.find('.recovery-modal-card').addClass('modal-opened');
-    });
-}
-
-function hideDestructiveConfirmModal() {
-    var $modal = $('#destructiveConfirmModal');
-    $modal.find('.recovery-modal-card').removeClass('modal-opened');
-    $modal.removeClass('is-open').attr('aria-hidden', 'true');
-    _destructiveConfirmCallback = null;
-}
-
-function openAprsPredictionSettingsModal(callsign) {
-    var csKey = normalizeCallsign(callsign);
-    if (!csKey) {
-        return;
-    }
-
-    var override = getAprsPredictionOverride(csKey);
-    var burstValue = override.hasOwnProperty('pred_burst') ? override.pred_burst : chase_config.pred_burst;
-    var descentValue = override.hasOwnProperty('pred_desc_rate') ? override.pred_desc_rate : chase_config.pred_desc_rate;
-
-    $('#aprsPredictionModalTitle').text('Prediction Settings for ' + csKey);
-    $('#aprsPredictionBurstAlt').val(normalizeAprsPredictionNumber(burstValue, chase_config.pred_burst).toFixed(0));
-    $('#aprsPredictionDescentRate').val(normalizeAprsPredictionNumber(descentValue, chase_config.pred_desc_rate).toFixed(1));
-
-    var $modal = getAprsPredictionModal();
-    var $card = $modal.find('.aprs-prediction-modal-card');
-    $modal.attr('data-callsign', csKey).addClass('is-open').attr('aria-hidden', 'false');
-    $card.removeClass('modal-closing modal-opened').addClass('modal-opening');
-
-    window.requestAnimationFrame(function() {
-        $card.removeClass('modal-opening').addClass('modal-opened');
-    });
-}
-
-function closeAprsPredictionSettingsModal() {
-    var $modal = getAprsPredictionModal();
-    var $card = $modal.find('.aprs-prediction-modal-card');
-
-    $card.removeClass('modal-opening modal-opened').addClass('modal-closing');
-    $card.one('transitionend', function() {
-        $modal.removeClass('is-open').attr('aria-hidden', 'true');
-        $card.removeClass('modal-closing');
-    });
-
-    window.setTimeout(function() {
-        if ($modal.hasClass('is-open')) {
-            $modal.removeClass('is-open').attr('aria-hidden', 'true');
-            $card.removeClass('modal-closing');
-        }
-    }, 420);
-}
-
-function saveAprsPredictionSettingsModal() {
-    var $modal = getAprsPredictionModal();
-    var csKey = normalizeCallsign($modal.attr('data-callsign'));
-    if (!csKey) {
-        closeAprsPredictionSettingsModal();
-        return;
-    }
-
-    var burstAlt = normalizeAprsPredictionNumber($('#aprsPredictionBurstAlt').val(), chase_config.pred_burst);
-    var descentRate = normalizeAprsPredictionNumber($('#aprsPredictionDescentRate').val(), chase_config.pred_desc_rate);
-
-    if (typeof socket !== 'undefined' && socket) {
-        try {
-            socket.emit('aprs_prediction_override_update', {
-                callsign: csKey,
-                pred_burst: burstAlt,
-                pred_desc_rate: descentRate
-            });
-        } catch (e) {
-            console.warn('Unable to save APRS prediction override:', e);
-        }
-    }
-
-    closeAprsPredictionSettingsModal();
-}
-
-function createAprsListItem(cs, collecting) {
-    var csKey = normalizeCallsign(cs);
-    var li = $('<li>').addClass('list-group-item aprs-item');
-    li.attr('data-callsign', csKey);
-    li.attr('data-test', 'aprs-item-' + csKey);
-
-    // Compact single-line summary, shown for every item that isn't the
-    // followed/expanded one (see .aprs-is-following in CSS): dot + name +
-    // last-heard time, nothing else. Clicking it follows that callsign.
-    var collapsedRow = $('<div>').addClass('aprs-collapsed-row');
-    collapsedRow.append($('<span>').addClass('aprs-staleness-light aprs-staleness-red').attr('title', 'No APRS data yet'));
-    collapsedRow.append($('<div>').addClass('aprs-collapsed-name').text(csKey));
-    var collapsedTime = $('<div>').addClass('aprs-collapsed-time text-muted').text('\u2014');
-    if (collecting) {
-        collapsedTime.addClass('collecting').text('Collecting...');
-    }
-    collapsedRow.append(collapsedTime);
-
-    var row = $('<div>').addClass('d-flex flex-column aprs-row');
-    var left = $('<div>').addClass('d-flex flex-column');
-    var titleRow = $('<div>').addClass('d-flex justify-content-between align-items-center aprs-title-row');
-    var titleLeft = $('<div>').addClass('d-flex align-items-center aprs-title-left');
-    titleLeft.append($('<span>').addClass('aprs-staleness-light aprs-staleness-red').attr('title', 'No APRS data yet'));
-    titleLeft.append($('<strong>').text(csKey));
-    titleRow.append(titleLeft);
-
-    // Only the follow toggle lives inline in the title row; the rest of the
-    // actions (View/Settings/Refresh/Recover/Remove) are always visible in
-    // the row below - see .aprs-actions-row.
-    var followBtn = createAprsActionButton(
-        cdIcon('follow', 15),
-        'aprs-follow-fallback', csKey, 'btn-primary aprs-follow-btn aprs-icon-btn',
-        'follow', 'Follow callsign', 'Follow callsign ' + csKey
-    ).attr('aria-pressed', 'false');
-
-    var titleRight = $('<div>').addClass('d-flex align-items-center gap-1 aprs-title-right');
-    titleRight.append(followBtn);
-    titleRow.append(titleRight);
-
-    // Last-heard + location share a single line (matches the Flight Deck
-    // design: "last heard 4s ago \u00b7 42.281\u00b0N, 83.749\u00b0W") instead of stacking.
-    var metaRow = $('<div>').addClass('aprs-meta-row');
-    var timeSpan = $('<span>').addClass('aprs-last-time text-muted').text('\u2014');
-    if (collecting) {
-        timeSpan.addClass('collecting').text('Collecting...');
-    }
-    metaRow.append(timeSpan);
-    metaRow.append($('<span>').addClass('aprs-meta-sep').text('\u00b7'));
-    metaRow.append($('<span>').addClass('aprs-location').text('\u2014'));
-
-    var detailGrid = createAprsDetailGrid();
-
-    left.append(titleRow).append(metaRow).append(detailGrid);
-
-    var actionsRow = $('<div>').addClass('aprs-actions aprs-actions-row').attr('role', 'menu');
-    var viewBtn = createAprsActionButton(
-        cdIcon('details', 14),
-        'aprs-view-fallback', csKey, 'btn-success aprs-view-btn',
-        'view', 'View callsign summary', 'View callsign summary ' + csKey
-    );
-    var settingsBtn = createAprsActionButton(
-        cdIcon('settings', 14),
-        'aprs-settings-fallback', csKey, 'btn-secondary aprs-settings-btn',
-        'settings', 'Prediction settings', 'Prediction settings ' + csKey
-    );
-    var refreshBtn = createAprsActionButton(
-        cdIcon('refresh', 14),
-        'aprs-refresh-fallback', csKey, 'btn-info aprs-refresh-btn',
-        'refresh', 'Force refresh callsign', 'Force refresh callsign ' + csKey
-    );
-    var recoveryBtn = createAprsActionButton(
-        cdIcon('flag', 14),
-        'aprs-recovery-fallback', csKey, 'btn-warning aprs-recovery-btn',
-        'recover', 'Mark recovered', 'Mark recovered ' + csKey
-    );
-    var removeBtn = createAprsActionButton(
-        cdIcon('trash', 14),
-        'aprs-remove-fallback', csKey, 'btn-danger aprs-remove-btn',
-        'remove', 'Remove callsign', 'Remove callsign ' + csKey
-    );
-    actionsRow.append(viewBtn).append(settingsBtn).append(refreshBtn).append(recoveryBtn).append(removeBtn);
-
-    // Arrange: data + inline actions on top, overflow menu anchored under the kebab button
-    row.append(left).append(actionsRow);
-    li.append(collapsedRow).append(row);
-
-    return li;
-}
-
-function setAprsRowStaleness(csKey, state) {
-    var item = getAprsListElement().find('li[data-callsign="' + csKey + '"]');
-    if (item.length === 0) {
-        return;
-    }
-
-    var light = item.find('.aprs-staleness-light');
-    if (light.length === 0) {
-        return;
-    }
-
-    // Use single class update instead of multiple operations
-    var titleMap = {green: 'Live APRS telemetry', yellow: 'Stale APRS telemetry', red: 'No recent APRS telemetry'};
-    var classMap = {green: 'aprs-staleness-green', yellow: 'aprs-staleness-yellow', red: 'aprs-staleness-red'};
-    
-    light.removeClass('aprs-staleness-green aprs-staleness-yellow aprs-staleness-red')
-         .addClass(classMap[state] || classMap.red)
-         .attr('title', titleMap[state] || titleMap.red);
-}
-
-function updateAprsRowStaleness(csKey) {
-    var timeoutMs = getAprsStatusTimeoutMs();
-    if (!aprs_last_rx_ms.hasOwnProperty(csKey) || !aprs_telemetry_cache.hasOwnProperty(csKey)) {
-        setAprsRowStaleness(csKey, 'red');
-        return;
-    }
-
-    var ageMs = Date.now() - aprs_last_rx_ms[csKey];
-    if (ageMs <= timeoutMs) {
-        setAprsRowStaleness(csKey, 'green');
-    } else {
-        setAprsRowStaleness(csKey, 'yellow');
-    }
-}
-
-function updateAllAprsRowStaleness() {
-    var calls = chase_config.aprs_callsigns || [];
-    var list = getAprsListElement();
-    calls.forEach(function(cs) {
-        var key = normalizeCallsign(cs);
-        if (!key) {
-            return;
-        }
-        updateAprsRowStaleness(key);
-        // "Xs/Xm ago" on the collapsed row keeps ticking even between
-        // telemetry packets, so it needs its own periodic refresh.
-        list.find('li[data-callsign="' + key + '"] .aprs-collapsed-time')
-            .removeClass('collecting').text(formatAprsTimeAgo(key));
-    });
-}
-
-function setAprsRefreshPending(csKey, isPending) {
-    var btn = getAprsListElement().find('li[data-callsign="' + csKey + '"] .aprs-refresh-btn');
-    if (btn.length === 0) {
-        return;
-    }
-
-    if (isPending) {
-        btn.addClass('aprs-refresh-spinning').attr('aria-busy', 'true');
-    } else {
-        btn.removeClass('aprs-refresh-spinning').removeAttr('aria-busy');
-    }
-}
-
-function getFollowedCallsign() {
-    if (typeof balloon_currently_following === 'undefined' || balloon_currently_following === null) {
-        return 'none';
-    }
-
-    return (balloon_currently_following || 'none').toString().toUpperCase();
-}
-
-function updateAprsFollowIndicators() {
-    if (typeof balloon_currently_following === 'undefined') {
-        return;
-    }
-
-    var followed = getFollowedCallsign();
-    $('#aprsList li[data-callsign]').each(function() {
-        var item = $(this);
-        var csKey = (item.data('callsign') || '').toString().toUpperCase();
-        var followBtn = item.find('.aprs-follow-btn');
-        var isActive = followed !== 'NONE' && csKey === followed;
-        var pressed = isActive ? 'true' : 'false';
-        var title = isActive ? 'Stop following callsign' : 'Follow callsign';
-        var ariaLabel = (isActive ? 'Stop following ' : 'Follow ') + csKey;
-
-        // Batch attribute updates
-        item.toggleClass('aprs-is-following', isActive);
-        followBtn.toggleClass('is-active', isActive)
-                 .attr({aria_pressed: pressed, title: title, 'aria-label': ariaLabel});
-    });
-}
-
-function setFollowedCallsign(callsign) {
-    var csKey = (callsign || '').toString().toUpperCase();
-    balloon_currently_following = csKey || 'none';
-
-    if (csKey && csKey !== 'NONE') {
-        $('input:radio[name=autoFollow]').val(['payload']);
-    }
-
-    // Keep chase routing target in sync with the selected callsign.
-    if (typeof window !== 'undefined' && typeof window.balloon_currently_chased !== 'undefined') {
-        window.balloon_currently_chased = csKey || 'none';
-    }
-
-    updateAprsFollowIndicators();
-
-    if (!csKey || csKey === 'NONE') {
-        return;
-    }
-
-    if (typeof balloon_positions !== 'undefined' && balloon_positions.hasOwnProperty(csKey)) {
-        var latest = balloon_positions[csKey].latest_data;
-        if (latest && latest.position && latest.position.length >= 2) {
-            // Keep the bottom-left telemetry readout in sync with whichever
-            // callsign is now followed/expanded in the APRS list, instead of
-            // waiting for that payload's next live telemetry update.
-            if (typeof window.updateTelemReadoutCard === 'function') {
-                window.updateTelemReadoutCard(latest);
-            }
-            if (get3DMapViewEnabled() && typeof window.focusCesiumOnCallsign === 'function' && window.focusCesiumOnCallsign(csKey, {duration: 1.2, alignToFollowViewport: true})) {
-                return;
-            }
-            if (typeof window.panMapToVisibleCenter === 'function') {
-                window.panMapToVisibleCenter(latest.position);
-            } else if (typeof map !== 'undefined' && map) {
-                map.panTo(latest.position);
-            }
-        }
-    }
-}
-
-function toggleFollowedCallsign(callsign) {
-    var csKey = normalizeCallsign(callsign);
-    if (!csKey) {
-        return;
-    }
-
-    if (getFollowedCallsign() === csKey) {
-        balloon_currently_following = 'none';
-        $('input:radio[name=autoFollow]').val(['none']);
-        if (typeof window !== 'undefined' && typeof window.balloon_currently_chased !== 'undefined') {
-            window.balloon_currently_chased = 'none';
-        }
-    } else {
-        setFollowedCallsign(csKey);
-    }
-
-    updateAprsFollowIndicators();
+    openModal('destructiveConfirmModal');
 }
 
 function populateCesiumMapModeSelect() {
@@ -898,605 +323,25 @@ function populateCesiumMapModeSelect() {
     select.val(selectedMode);
 }
 
-function formatAprsTelemetryValue(telem) {
-    var units = chase_config.unitselection || 'metric';
-    var out = {
-        alt: '\u2014',
-        speed: '\u2014',
-        ascent: '\u2014',
-        az: '\u2014',
-        el: '\u2014',
-        range: '\u2014'
-    };
-
-    if (!telem || !telem.position || telem.position.length < 3) {
-        return out;
-    }
-
-    var altM = parseFloat(telem.position[2]);
-    if (!isNaN(altM)) {
-        out.alt = (units === 'imperial') ? ((altM * 3.28084).toFixed(0) + ' ft') : (altM.toFixed(0) + ' m');
-    }
-
-    var speedMs = parseFloat(telem.speed);
-    if (!isNaN(speedMs)) {
-        out.speed = (units === 'imperial') ? ((speedMs * 2.236936).toFixed(0) + ' mph') : ((speedMs * 3.6).toFixed(0) + ' kph');
-    }
-
-    var ascentMs = parseFloat(telem.vel_v);
-    if (!isNaN(ascentMs)) {
-        out.ascent = (units === 'imperial') ? ((ascentMs * 196.850394).toFixed(0) + ' ft/min') : (ascentMs.toFixed(1) + ' m/s');
-    }
-
-    var origin = getAprsReferencePosition();
-    if (origin !== null && !isNaN(origin.lat) && !isNaN(origin.lon)) {
-        var target = {lat: parseFloat(telem.position[0]), lon: parseFloat(telem.position[1]), alt: altM};
-        if (!isNaN(target.lat) && !isNaN(target.lon) && typeof calculate_lookangles === 'function') {
-            var look = calculate_lookangles({lat: origin.lat, lon: origin.lon, alt: origin.alt || 0}, target);
-            out.az = look.azimuth.toFixed(0) + '\u00b0';
-            out.el = look.elevation.toFixed(0) + '\u00b0';
-            if (units === 'imperial') {
-                if (look.range > (chase_config.switch_miles_feet || 1609.34)) {
-                    out.range = (look.range * 0.000621371).toFixed(1) + ' mi';
-                } else {
-                    out.range = (look.range * 3.28084).toFixed(0) + ' ft';
-                }
-            } else {
-                out.range = (look.range / 1000.0).toFixed(1) + ' km';
-            }
-        }
-    }
-
-    return out;
-}
-
-function formatAprsLocation(telem) {
-    if (!telem || !telem.position || telem.position.length < 2) {
-        return '\u2014';
-    }
-
-    var lat = parseFloat(telem.position[0]);
-    var lon = parseFloat(telem.position[1]);
-    if (isNaN(lat) || isNaN(lon)) {
-        return '\u2014';
-    }
-
-    return lat.toFixed(5) + ', ' + lon.toFixed(5);
-}
-
-// Short relative "how long ago" string (12s / 31s / 4m / 2h) for the
-// collapsed APRS row, matching the compact style the design uses for every
-// entry except the followed/expanded one (which shows the full timestamp).
-function formatAprsTimeAgo(csKey) {
-    var key = normalizeCallsign(csKey);
-    if (!key || !aprs_last_rx_ms.hasOwnProperty(key)) {
-        return '—';
-    }
-    var ageMs = Date.now() - aprs_last_rx_ms[key];
-    if (!isFinite(ageMs) || ageMs < 0) {
-        return '—';
-    }
-    var ageS = Math.floor(ageMs / 1000);
-    if (ageS < 60) return ageS + 's';
-    var ageM = Math.floor(ageS / 60);
-    if (ageM < 60) return ageM + 'm';
-    var ageH = Math.floor(ageM / 60);
-    return ageH + 'h';
-}
-
-function formatAprsTimestamp(telem) {
-    if (!telem) {
-        return '\u2014';
-    }
-
-    var rawTime = telem.packet_time || telem.time_dt || telem.timestamp || null;
-    if (!rawTime) {
-        return '\u2014';
-    }
-
-    var ts = new Date(rawTime);
-    if (isNaN(ts.getTime())) {
-        return '\u2014';
-    }
-
-    var timeZone = getAprsTimezone();
-
-    try {
-        return new Intl.DateTimeFormat(undefined, {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false,
-            timeZoneName: 'short',
-            timeZone: timeZone || undefined
-        }).format(ts);
-    } catch (e) {
-        return ts.toLocaleString('en-US', {
-            year: 'numeric',
-            month: '2-digit',
-            day: '2-digit',
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false,
-            timeZoneName: 'short'
-        });
-    }
-}
-
-function formatAprsTableTime(telem) {
-    if (!telem) {
-        return '\u2014';
-    }
-
-    var rawTime = telem.packet_time || telem.time_dt || telem.timestamp || null;
-    if (!rawTime) {
-        return '\u2014';
-    }
-
-    var ts = new Date(rawTime);
-    if (isNaN(ts.getTime())) {
-        return '\u2014';
-    }
-
-    var timeZone = getAprsTimezone();
-
-    try {
-        return new Intl.DateTimeFormat(undefined, {
-            hour: '2-digit',
-            minute: '2-digit',
-            second: '2-digit',
-            hour12: false,
-            timeZone: timeZone || undefined
-        }).format(ts);
-    } catch (e) {
-        return ts.toLocaleTimeString();
-    }
-}
-
-function formatAprsAgeFromMs(ageMs) {
-    if (!isFinite(ageMs) || ageMs < 0) {
-        return '\u2014';
-    }
-
-    if (ageMs < 1000) {
-        return '0s';
-    }
-
-    return Math.floor(ageMs / 1000).toString() + 's';
-}
-
-function formatAprsDuration(seconds) {
-    if (!isFinite(seconds) || seconds < 0) {
-        return '\u2014';
-    }
-
-    var total = Math.floor(seconds);
-    var h = Math.floor(total / 3600);
-    var m = Math.floor((total % 3600) / 60);
-    var s = total % 60;
-
-    if (h > 0) {
-        return h + 'h ' + m + 'm';
-    }
-    if (m > 0) {
-        return m + 'm ' + s + 's';
-    }
-    return s + 's';
-}
-
-function formatAprsLatLon(point) {
-    if (!point || point.length < 2) {
-        return '\u2014';
-    }
-
-    var lat = parseFloat(point[0]);
-    var lon = parseFloat(point[1]);
-    if (!isFinite(lat) || !isFinite(lon)) {
-        return '\u2014';
-    }
-
-    return lat.toFixed(5) + ', ' + lon.toFixed(5);
-}
-
-function getAprsPredictionMeta(csKey) {
-    var meta = aprs_prediction_meta_cache[csKey] || null;
-    if (meta) {
-        return meta;
-    }
-
-    if (typeof balloon_positions !== 'undefined' && balloon_positions.hasOwnProperty(csKey)) {
-        var balloon = balloon_positions[csKey] || {};
-        var predPoints = Array.isArray(balloon.pred_path) ? balloon.pred_path.length : 0;
-
-        return {
-            last_prediction_ms: NaN,
-            pred_path_points: predPoints,
-            pred_landing: Array.isArray(balloon.pred_marker) ? balloon.pred_marker : [],
-            burst: Array.isArray(balloon.burst_marker) ? balloon.burst_marker : [],
-            abort_landing: Array.isArray(balloon.abort_marker) ? balloon.abort_marker : []
-        };
-    }
-
-    return null;
-}
-
-function cacheAprsPredictionMeta(data) {
-    if (!data || !data.callsign) {
-        return;
-    }
-
-    var csKey = normalizeCallsign(data.callsign);
-    if (!csKey) {
-        return;
-    }
-
-    var predPathPoints = Array.isArray(data.pred_path) ? data.pred_path.length : 0;
-    aprs_prediction_meta_cache[csKey] = {
-        last_prediction_ms: Date.now(),
-        pred_path_points: predPathPoints,
-        pred_landing: Array.isArray(data.pred_landing) ? data.pred_landing : [],
-        burst: Array.isArray(data.burst) ? data.burst : [],
-        abort_landing: Array.isArray(data.abort_landing) ? data.abort_landing : []
-    };
-}
-
-function estimateLandingEtaSeconds(telem, landingPoint) {
-    if (!telem || !telem.position || telem.position.length < 2 || !landingPoint || landingPoint.length < 2) {
-        return NaN;
-    }
-
-    if (telem.time_to_landing && telem.time_to_landing !== '' && telem.time_to_landing !== 'LANDED') {
-        var ttlParts = telem.time_to_landing.split(':');
-        if (ttlParts.length === 2) {
-            var mins = parseInt(ttlParts[0], 10);
-            var secs = parseInt(ttlParts[1], 10);
-            if (!isNaN(mins) && !isNaN(secs)) {
-                return (mins * 60) + secs;
-            }
-        }
-    }
-
-    var speedMs = parseFloat(telem.speed);
-    if (!isFinite(speedMs) || speedMs <= 0.5 || typeof calculate_lookangles !== 'function') {
-        return NaN;
-    }
-
-    var look = calculate_lookangles(
-        {lat: parseFloat(telem.position[0]), lon: parseFloat(telem.position[1]), alt: parseFloat(telem.position[2] || 0)},
-        {lat: parseFloat(landingPoint[0]), lon: parseFloat(landingPoint[1]), alt: parseFloat(landingPoint[2] || 0)}
-    );
-
-    if (!look || !isFinite(look.range) || look.range <= 0) {
-        return NaN;
-    }
-
-    return look.range / speedMs;
-}
-
-function buildAprsSummarySnapshot(csKey) {
-    var telem = aprs_telemetry_cache[csKey] || (typeof balloon_positions !== 'undefined' && balloon_positions[csKey] ? balloon_positions[csKey].latest_data : null);
-    var values = formatAprsTelemetryValue(telem);
-    var packetText = formatAprsTimestamp(telem);
-    var locationText = formatAprsLocation(telem);
-    var maxAltText = '\u2014';
-    var ttlText = '\u2014';
-    var freshnessText = 'No APRS data yet';
-
-    if (telem && telem.max_alt !== undefined && isFinite(parseFloat(telem.max_alt))) {
-        var maxAltM = parseFloat(telem.max_alt);
-        maxAltText = (chase_config.unitselection === 'imperial') ? ((maxAltM * 3.28084).toFixed(0) + ' ft') : (maxAltM.toFixed(0) + ' m');
-    }
-
-    if (telem && telem.time_to_landing) {
-        ttlText = telem.time_to_landing;
-    }
-
-    if (aprs_last_rx_ms.hasOwnProperty(csKey)) {
-        var ageMs = Date.now() - aprs_last_rx_ms[csKey];
-        var timeoutMs = getAprsStatusTimeoutMs();
-        freshnessText = ageMs <= timeoutMs ? ('Fresh (' + formatAprsAgeFromMs(ageMs) + ' ago)') : ('Stale (' + formatAprsAgeFromMs(ageMs) + ' ago)');
-    }
-
-    var predMeta = getAprsPredictionMeta(csKey);
-    var predAgeText = '\u2014';
-    var predTimeText = '\u2014';
-    var predPointsText = '\u2014';
-    var landingText = '\u2014';
-    var burstText = '\u2014';
-    var abortText = '\u2014';
-    var landingRangeText = '\u2014';
-    var etaText = '\u2014';
-
-    if (predMeta) {
-        if (isFinite(predMeta.last_prediction_ms)) {
-            predAgeText = formatAprsAgeFromMs(Date.now() - predMeta.last_prediction_ms);
-            predTimeText = formatAprsTimestamp({packet_time: new Date(predMeta.last_prediction_ms).toISOString()});
-        }
-        predPointsText = (predMeta.pred_path_points || 0).toString();
-        landingText = formatAprsLatLon(predMeta.pred_landing);
-        burstText = formatAprsLatLon(predMeta.burst);
-        abortText = formatAprsLatLon(predMeta.abort_landing);
-
-        if (telem && telem.position && predMeta.pred_landing && predMeta.pred_landing.length >= 2 && typeof calculate_lookangles === 'function') {
-            var lookToLanding = calculate_lookangles(
-                {lat: parseFloat(telem.position[0]), lon: parseFloat(telem.position[1]), alt: parseFloat(telem.position[2] || 0)},
-                {lat: parseFloat(predMeta.pred_landing[0]), lon: parseFloat(predMeta.pred_landing[1]), alt: parseFloat(predMeta.pred_landing[2] || 0)}
-            );
-
-            if (lookToLanding && isFinite(lookToLanding.range)) {
-                if (chase_config.unitselection === 'imperial') {
-                    landingRangeText = (lookToLanding.range * 0.000621371).toFixed(1) + ' mi';
-                } else {
-                    landingRangeText = (lookToLanding.range / 1000.0).toFixed(1) + ' km';
-                }
-            }
-
-            var etaSeconds = estimateLandingEtaSeconds(telem, predMeta.pred_landing);
-            etaText = formatAprsDuration(etaSeconds);
-        }
-    }
-
-    return {
-        callsign: csKey,
-        packet: packetText,
-        freshness: freshnessText,
-        position: locationText,
-        alt: values.alt,
-        speed: values.speed,
-        ascent: values.ascent,
-        az: values.az,
-        el: values.el,
-        range: values.range,
-        max_alt: maxAltText,
-        ttl: ttlText,
-        pred_age: predAgeText,
-        pred_time: predTimeText,
-        pred_points: predPointsText,
-        landing: landingText,
-        landing_range: landingRangeText,
-        eta: etaText,
-        burst: burstText,
-        abort: abortText
-    };
-}
-
-function renderAprsCallsignSummaryModal(csKey) {
-    var snapshot = buildAprsSummarySnapshot(csKey);
-
-    $('#aprsCallsignModalTitle').text('Callsign Summary: ' + csKey);
-    $('#aprsCallsignSummaryCallsign').text(snapshot.callsign);
-    $('#aprsCallsignSummaryPacket').text(snapshot.packet);
-    $('#aprsCallsignSummaryFreshness').text(snapshot.freshness);
-    $('#aprsCallsignSummaryPosition').text(snapshot.position);
-    $('#aprsCallsignSummaryAlt').text(snapshot.alt);
-    $('#aprsCallsignSummarySpeed').text(snapshot.speed);
-    $('#aprsCallsignSummaryAscent').text(snapshot.ascent);
-    $('#aprsCallsignSummaryAz').text(snapshot.az);
-    $('#aprsCallsignSummaryEl').text(snapshot.el);
-    $('#aprsCallsignSummaryRange').text(snapshot.range);
-    $('#aprsCallsignSummaryMaxAlt').text(snapshot.max_alt);
-    $('#aprsCallsignSummaryTTL').text(snapshot.ttl);
-    $('#aprsCallsignSummaryPredAge').text(snapshot.pred_age);
-    $('#aprsCallsignSummaryPredTime').text(snapshot.pred_time);
-    $('#aprsCallsignSummaryPredPoints').text(snapshot.pred_points);
-    $('#aprsCallsignSummaryLanding').text(snapshot.landing);
-    $('#aprsCallsignSummaryLandingRange').text(snapshot.landing_range);
-    $('#aprsCallsignSummaryETA').text(snapshot.eta);
-    $('#aprsCallsignSummaryBurst').text(snapshot.burst);
-    $('#aprsCallsignSummaryAbort').text(snapshot.abort);
-}
-
-function openAprsCallsignSummaryModal(csKey) {
-    var key = normalizeCallsign(csKey);
-    if (!key) {
-        return;
-    }
-
-    var $modal = $('#aprsCallsignModal');
-    var $card = $modal.find('.recovery-modal-card');
-    $modal.attr('data-callsign', key).addClass('is-open').attr('aria-hidden', 'false');
-    $card.removeClass('modal-closing modal-opened').addClass('modal-opening');
-    window.requestAnimationFrame(function() {
-        $card.removeClass('modal-opening').addClass('modal-opened');
-    });
-    renderAprsCallsignSummaryModal(key);
-}
-
-function closeAprsCallsignSummaryModal() {
-    var $modal = $('#aprsCallsignModal');
-    var $card = $modal.find('.recovery-modal-card');
-    if (!$modal.hasClass('is-open')) {
-        return;
-    }
-
-    $card.removeClass('modal-opened').addClass('modal-closing');
-    $modal.removeClass('is-open').attr('aria-hidden', 'true');
-    window.setTimeout(function() {
-        if ($modal.hasClass('is-open')) {
-            return;
-        }
-        $card.removeClass('modal-closing');
-    }, 420);
-}
-
-window.cacheAprsPredictionMeta = cacheAprsPredictionMeta;
-
 function getButtonGroupValue(groupSelector) {
-    var active = $(groupSelector).find('.button-select-btn.is-active, .log-filter-btn.is-active').first();
-    return active.length > 0 ? active.data('value') || active.data('log-level') : null;
+    var active = $(groupSelector).find('.button-select-btn.is-active').first();
+    return active.length > 0 ? active.data('value') : null;
 }
 
-function setButtonGroupValue(groupSelector, value, dataAttrName) {
+function setButtonGroupValue(groupSelector, value) {
     var buttons = $(groupSelector).find('button');
     buttons.removeClass('is-active').attr('aria-pressed', 'false');
     buttons.each(function() {
-        var buttonValue = $(this).data(dataAttrName);
+        var buttonValue = $(this).data('value');
         if ((buttonValue || '').toString() === (value || '').toString()) {
             $(this).addClass('is-active').attr('aria-pressed', 'true');
         }
     });
 }
 
-function getSelectedLogLevels() {
-    var selected = [];
-    $('#logLevelFilter .log-filter-btn.is-active').each(function() {
-        var level = ($(this).data('log-level') || '').toString();
-        if (level) {
-            selected.push(level);
-        }
-    });
-    return selected;
-}
-
-function setSelectedLogLevels(levels) {
-    var activeLevels = Array.isArray(levels) && levels.length > 0 ? levels : ['debug', 'info', 'warn', 'error'];
-    $('#logLevelFilter .log-filter-btn').each(function() {
-        var level = ($(this).data('log-level') || '').toString();
-        var isActive = activeLevels.indexOf(level) !== -1;
-        $(this).toggleClass('is-active', isActive).attr('aria-pressed', isActive ? 'true' : 'false');
-    });
-}
-
-function renderAprsTelemetryRow(cs) {
-    var csKey = (cs || '').toString().toUpperCase();
-    var item = getAprsListElement().find('li[data-callsign="' + csKey + '"]');
-    if (item.length === 0) {
-        return;
-    }
-
-    var telem = aprs_telemetry_cache[csKey];
-    if (!telem) {
-        return;
-    }
-
-    var values = formatAprsTelemetryValue(telem);
-    // Batch DOM updates to reduce layout thrashing
-    item.find('.aprs-location').text(formatAprsLocation(telem));
-    item.find('.aprs-last-time').removeClass('collecting').text(formatAprsTimestamp(telem));
-    item.find('.aprs-collapsed-time').removeClass('collecting').text(formatAprsTimeAgo(csKey));
-    item.find('.aprs-val-alt').text(values.alt);
-    item.find('.aprs-val-speed').text(values.speed);
-    item.find('.aprs-val-ascent').text(values.ascent);
-    item.find('.aprs-val-az').text(values.az);
-    item.find('.aprs-val-el').text(values.el);
-    item.find('.aprs-val-range').text(values.range);
-    
-    updateAprsFollowIndicators();
-    updateAprsRowStaleness(csKey);
-}
-
-function refreshAprsTelemetryRows() {
-    var calls = chase_config.aprs_callsigns || [];
-    calls.forEach(function(cs) {
-        renderAprsTelemetryRow(cs);
-    });
-}
-
-function updateAprsTelemetryRow(telem) {
-    if (!telem || !telem.callsign) {
-        return;
-    }
-
-    var csKey = (telem.callsign || '').toString().toUpperCase();
-    if (!csKey) {
-        return;
-    }
-
-    aprs_telemetry_cache[csKey] = telem;
-    var packetMs = parseAprsPacketTimeMs(telem);
-    if (isNaN(packetMs) == false) {
-        aprs_last_rx_ms[csKey] = packetMs;
-    } else if (aprs_last_rx_ms.hasOwnProperty(csKey) == false) {
-        delete aprs_last_rx_ms[csKey];
-    }
-
-    if (aprs_refresh_pending.hasOwnProperty(csKey) && aprs_last_rx_ms[csKey] >= aprs_refresh_pending[csKey]) {
-        delete aprs_refresh_pending[csKey];
-        setAprsRefreshPending(csKey, false);
-    }
-
-    if (csKey === 'CAR') {
-        refreshAprsTelemetryRows();
-        return;
-    }
-
-    // If APRS telemetry exists but map state has not yet been created, backfill it.
-    if (typeof balloon_positions !== 'undefined' && !balloon_positions.hasOwnProperty(csKey)) {
-        if (typeof initial_load_complete !== 'undefined' && initial_load_complete && typeof handleTelemetry === 'function') {
-            handleTelemetry(telem);
-        } else if (typeof pending_telemetry_updates !== 'undefined' && Array.isArray(pending_telemetry_updates)) {
-            pending_telemetry_updates.push(telem);
-        }
-    }
-
-    var hasRow = getAprsListElement().find('li[data-callsign="' + csKey + '"]').length > 0;
-    if (!hasRow) {
-        return;
-    }
-
-    renderAprsTelemetryRow(csKey);
-    updateAprsStatusIndicator();
-}
-
-function syncUnitAndTimezoneFromUI() {
-    if ($('#unitSelection').length > 0) {
-           chase_config.unitselection = getButtonGroupValue('#unitSelection') || 'metric';
-    }
-
-    if ($('#timezoneSelection').length > 0) {
-        var timezone = ($('#timezoneSelection').val() || 'local').trim();
-        chase_config.aprs_timezone = timezone === '' ? 'local' : timezone;
-    }
-}
-
-function refreshDerivedDisplaysForSettings() {
-    if ($('#unitSelection').length > 0) {
-        if (typeof refreshTelemetryTableColumns === 'function') {
-            refreshTelemetryTableColumns();
-        }
-        if (typeof refreshAprsTelemetryRows === 'function') {
-            refreshAprsTelemetryRows();
-        }
-        if (typeof updateTelemetryTable === 'function') {
-            updateTelemetryTable();
-        }
-    }
-
-    if ($('#timezoneSelection').length > 0 && typeof refreshAprsTelemetryRows === 'function') {
-        refreshAprsTelemetryRows();
-    }
-}
-
-function backfillAprsMarkersFromCache() {
-    if (typeof balloon_positions === 'undefined' || typeof handleTelemetry !== 'function') {
-        return;
-    }
-    if (typeof initial_load_complete === 'undefined' || initial_load_complete !== true) {
-        return;
-    }
-
-    var calls = chase_config.aprs_callsigns || [];
-    calls.forEach(function(cs) {
-        var key = (cs || '').toString().toUpperCase();
-        if (!key || balloon_positions.hasOwnProperty(key)) {
-            return;
-        }
-
-        var telem = aprs_telemetry_cache[key];
-        if (telem && telem.callsign) {
-            handleTelemetry(telem);
-        }
-    });
-}
-
-
 function serverSettingsUpdate(data){
     // Accept a json blob of settings data from the client, and update our local store.
-    var previousAprsCallsigns = Array.isArray(chase_config.aprs_callsigns) ? chase_config.aprs_callsigns.slice() : [];
+    var previousAprsCallsigns = chase_config.aprs_callsigns || [];
     chase_config = data;
     // `data` is the server's shared config, which only ever holds config-file
     // defaults for personal display settings (the server no longer accepts
@@ -1529,68 +374,23 @@ function serverSettingsUpdate(data){
     $('#ringColorSelect').val(chase_config.range_ring_color);
     $('#ringCustomColor').val(chase_config.range_ring_custom_color);
     $('#rangeRingsEnabled').prop('checked', chase_config.range_rings_enabled);
-    setButtonGroupValue('#unitSelection', localStorage.getItem('chasemapper_units') || chase_config.unitselection || 'metric', 'value');
+    setButtonGroupValue('#unitSelection', localStorage.getItem('chasemapper_units') || chase_config.unitselection || 'metric');
     $('#timezoneSelection').val(chase_config.aprs_timezone || 'local');
     populateTimezoneOptions();
-    setButtonGroupValue('#themeSelect', localStorage.getItem('chasemapper_theme') || 'dark', 'value');
+    setButtonGroupValue('#themeSelect', localStorage.getItem('chasemapper_theme') || 'dark');
     if (typeof populateCesiumMapModeSelect === 'function') {
         populateCesiumMapModeSelect();
     }
-    setButtonGroupValue('#cameraAngleGroup', (typeof get2DMode === 'function' && get2DMode()) ? '2d' : '3d', 'value');
+    setButtonGroupValue('#cameraAngleGroup', (typeof get2DMode === 'function' && get2DMode()) ? '2d' : '3d');
     
     // Chase Car Speedometer
     $('#showCarSpeed').prop('checked', chase_config.chase_car_speed);
 
-    // APRS settings
-    try {
-        // populate callsigns list (with last-beacon timestamp placeholder)
-        getAprsListElement().empty();
-        var currentAprsCallsigns = [];
-        if (chase_config.aprs_callsigns && chase_config.aprs_callsigns.length > 0){
-            chase_config.aprs_callsigns.forEach(function(cs){
-                var key = (cs || '').toString().toUpperCase();
-                if (!key) {
-                    return;
-                }
-                currentAprsCallsigns.push(key);
-                getAprsListElement().append(createAprsListItem(key, false));
-                if (!aprs_telemetry_cache[key] && typeof balloon_positions !== 'undefined' && balloon_positions[key] && balloon_positions[key].latest_data) {
-                    aprs_telemetry_cache[key] = balloon_positions[key].latest_data;
-                    var cachedPacketMs = parseAprsPacketTimeMs(balloon_positions[key].latest_data);
-                    if (isNaN(cachedPacketMs) == false) {
-                        aprs_last_rx_ms[key] = cachedPacketMs;
-                    }
-                }
-                renderAprsTelemetryRow(key);
-                updateAprsRowStaleness(key);
-            });
-        }
-        previousAprsCallsigns.forEach(function(cs) {
-            var key = (cs || '').toString().toUpperCase();
-            if (!key || currentAprsCallsigns.indexOf(key) !== -1) {
-                return;
-            }
-            delete aprs_telemetry_cache[key];
-            delete aprs_last_rx_ms[key];
-            delete aprs_refresh_pending[key];
-            if (typeof balloon_positions !== 'undefined' && balloon_positions.hasOwnProperty(key)) {
-                try {
-                    if (typeof hideBalloon === 'function') {
-                        hideBalloon(key);
-                    }
-                    delete balloon_positions[key];
-                } catch (e) {
-                    console.warn('Error removing stale APRS balloon for', key, e);
-                }
-            }
-        });
-        updateAprsFollowIndicators();
-            backfillAprsMarkersFromCache();
-        $('#aprsPollInterval').val(chase_config.aprs_poll_interval || 30);
-        apply3DMapViewState();
-        updateAprsStatusIndicator();
-    } catch (e){
-        // ignore if not present
+    $('#aprsPollInterval').val(chase_config.aprs_poll_interval || 30);
+    apply3DMapViewState();
+    // The bearing page has no APRS list.
+    if (typeof syncAprsCallsigns === 'function') {
+        syncAprsCallsigns(previousAprsCallsigns);
     }
 
     // Bearing settings
@@ -1603,24 +403,12 @@ function serverSettingsUpdate(data){
 
     $('#bearingsOnlyMode').prop('checked', chase_config.bearings_only_mode);
     if (typeof toggleBearingsOnlyMode === 'function') { toggleBearingsOnlyMode(); }
-    // Add new time sync bearing settings here
-
-    timeSeqEnabled = chase_config.time_seq_enabled;
-    $("#timeSeqEnabled").prop('checked', timeSeqEnabled);
-    timeSeqActive = chase_config.time_seq_active;
-    timeSeqCycle = chase_config.time_seq_cycle;
-    timeSeqTimes = chase_config.time_seq_times;
-    if (typeof updateTimeSeqStatus === 'function') { updateTimeSeqStatus(); }
-
 
     // Clear and populate the profile selection.
     $('#profileSelect').children('option:not(:first)').remove();
 
-    $.each(chase_config.profiles, function(key, value) {
-         $('#profileSelect')
-             .append($("<option></option>")
-             .attr("value",key)
-             .text(key));
+    Object.keys(chase_config.profiles).forEach(function(name) {
+        $('#profileSelect').append($('<option>').val(name).text(name));
     });
     $("#profileSelect").val(chase_config.selected_profile);
 
@@ -1650,13 +438,10 @@ function clientSettingsUpdate(){
         chase_config.habitat_call = $('#habitatCall').val();
     }
 
-    if (!chase_config.aprs_prediction_overrides || typeof chase_config.aprs_prediction_overrides !== 'object') {
-        chase_config.aprs_prediction_overrides = {};
+    chase_config.unitselection = getButtonGroupValue('#unitSelection') || 'metric';
+    if ($('#timezoneSelection').length > 0) {
+        chase_config.aprs_timezone = $('#timezoneSelection').val().trim() || 'local';
     }
-
-    var unitSelection = getButtonGroupValue('#unitSelection') || 'metric';
-    chase_config.unitselection = unitSelection;
-    syncUnitAndTimezoneFromUI();
 
     // Attempt to parse the text field values.
     var _burst_alt = parseFloat($('#burstAlt').val());
@@ -1680,13 +465,6 @@ function clientSettingsUpdate(){
     // Ensure APRS tracking is enabled by default
     chase_config.aprs_enabled = true;
 
-    // Add in a selection of the bearing settings here.
-    // These don't change anything on the backend, but need to be propagated to other clients.
-    if (typeof timeSeqTimes !== 'undefined') chase_config.time_seq_times = timeSeqTimes;
-    if (typeof timeSeqEnabled !== 'undefined') chase_config.time_seq_enabled = timeSeqEnabled;
-    if (typeof timeSeqActive !== 'undefined') chase_config.time_seq_active = timeSeqActive;
-    if (typeof timeSeqCycle !== 'undefined') chase_config.time_seq_cycle = timeSeqCycle;
-
     // Persist this browser's own display preferences locally. They're also
     // present on chase_config below for code that reads them directly, but
     // the server ignores them entirely - they never reach other clients.
@@ -1698,280 +476,12 @@ function clientSettingsUpdate(){
         console.warn('Socket is not ready; unable to send settings update.');
     }
 
-    refreshDerivedDisplaysForSettings();
+    refreshAprsTelemetryRows();
 };
-
-// APRS UI helpers
-$(document).on('click', '#aprsAddBtn', function(){
-    var cs = $('#aprsCallInput').val().trim();
-    if (cs === '') return;
-    cs = cs.toUpperCase();
-    var list = getAprsListElement();
-    if (list.length > 0 && list.find('li[data-callsign="' + cs + '"]').length === 0) {
-        list.append(createAprsListItem(cs, true));
-        // Create a placeholder balloon marker so the newly-added APRS callsign
-        // is visible on the map immediately (even before any telemetry arrives).
-        try {
-            if (typeof balloon_positions !== 'undefined' && !balloon_positions.hasOwnProperty(cs) && typeof add_new_balloon === 'function') {
-                var ref = getAprsReferencePosition();
-                if (ref) {
-                    add_new_balloon({
-                        telem: {
-                            callsign: cs,
-                            position: [ref.lat, ref.lon, ref.alt],
-                            vel_v: 0,
-                            speed: 0,
-                            max_alt: 0
-                        },
-                        path: [],
-                        pred_path: [],
-                        pred_landing: [],
-                        burst: [],
-                        abort_path: [],
-                        abort_landing: []
-                    });
-                }
-            }
-        } catch (e) {
-            console.warn('Failed to create APRS placeholder marker for', cs, e);
-        }
-    }
-    if (typeof socket !== 'undefined' && socket) {
-        socket.emit('aprs_callsign_add', {callsign: cs});
-    }
-    $('#aprsCallInput').val('');
-    // Nobody followed yet - make the newly-added callsign the followed/expanded
-    // entry (the APRS list only shows full detail + actions for whichever one
-    // is followed; a brand new list otherwise starts with everything collapsed).
-    if (getFollowedCallsign() === 'NONE') {
-        setFollowedCallsign(cs);
-    }
-    updateAprsFollowIndicators();
-    updateAprsStatusIndicator();
-});
-
-$(document).on('keydown', '#aprsCallInput', function(e){
-    if (e.key === 'Enter' || e.which === 13) {
-        e.preventDefault();
-        $('#aprsAddBtn').trigger('click');
-    }
-});
-
-$(document).on('click', '.aprs-remove-btn', function(e){
-    e.stopPropagation && e.stopPropagation();
-    e.preventDefault && e.preventDefault();
-    var cs = ($(this).data('callsign') || '').toString().toUpperCase();
-    handleAprsCallsignRemoved({callsign: cs});
-    if (typeof socket !== 'undefined' && socket) {
-        socket.emit('aprs_callsign_remove', {callsign: cs});
-    }
-});
-
-$(document).on('click', '.aprs-follow-btn', function(e){
-    e = e || window.event;
-    if (e.stopPropagation) e.stopPropagation();
-    if (e.preventDefault) e.preventDefault();
-    var cs = ($(this).data('callsign') || '').toString().toUpperCase();
-    if (!cs) {
-        return;
-    }
-    toggleFollowedCallsign(cs);
-});
-
-// Clicking a collapsed row expands it (makes it the followed callsign) -
-// the primary way to switch which entry shows full detail, since collapsed
-// rows carry no buttons of their own (matches the Flight Deck design).
-$(document).on('click', '.aprs-collapsed-row', function(e){
-    // Without this, the click also bubbles to the .aprs-item handler below,
-    // which opens the View summary modal - here it should just expand the
-    // row, matching the design (clicking a collapsed row makes it primary).
-    if (e.stopPropagation) e.stopPropagation();
-    var li = $(this).closest('.aprs-item');
-    var cs = (li.data('callsign') || '').toString().toUpperCase();
-    if (!cs) {
-        return;
-    }
-    setFollowedCallsign(cs);
-});
-
-$(document).on('click', '.aprs-refresh-btn', function(e){
-    e = e || window.event;
-    if (e.stopPropagation) e.stopPropagation();
-    if (e.preventDefault) e.preventDefault();
-    var cs = ($(this).data('callsign') || '').toString().toUpperCase();
-    if (!cs) {
-        return;
-    }
-    aprs_refresh_pending[cs] = Date.now();
-    setAprsRefreshPending(cs, true);
-    if (typeof socket !== 'undefined' && socket) {
-        socket.emit('aprs_refresh_request', {callsign: cs});
-    }
-});
-
-$(document).on('click', '.aprs-recovery-btn', function(e){
-    e = e || window.event;
-    if (e.stopPropagation) e.stopPropagation();
-    if (e.preventDefault) e.preventDefault();
-    var cs = ($(this).data('callsign') || '').toString().toUpperCase();
-    if (!cs) {
-        return;
-    }
-    markPayloadRecovered(cs);
-});
-
-$(document).on('click', '.aprs-settings-btn', function(e){
-    e = e || window.event;
-    if (e.stopPropagation) e.stopPropagation();
-    if (e.preventDefault) e.preventDefault();
-    var cs = ($(this).data('callsign') || '').toString().toUpperCase();
-    if (!cs) {
-        return;
-    }
-    openAprsPredictionSettingsModal(cs);
-});
-
-$(document).on('click', '.aprs-view-btn', function(e){
-    e = e || window.event;
-    if (e.stopPropagation) e.stopPropagation();
-    if (e.preventDefault) e.preventDefault();
-    var cs = ($(this).data('callsign') || '').toString().toUpperCase();
-    if (!cs) {
-        return;
-    }
-    openAprsCallsignSummaryModal(cs);
-});
-
-// Clicking the body of a callsign row (but not its buttons) opens the
-// summary view. Button handlers above call stopPropagation, so this only
-// fires for clicks that weren't already handled.
-$(document).on('click', '.aprs-item', function(e){
-    var $target = $(e.target);
-    if ($target.closest('.aprs-title-right, .aprs-actions-row').length > 0) {
-        return;
-    }
-    var cs = ($(this).data('callsign') || '').toString().toUpperCase();
-    if (!cs) {
-        return;
-    }
-    openAprsCallsignSummaryModal(cs);
-});
-
-$(document).on('click', '#aprsPredictionModalCancelBtn, [data-aprs-prediction-close="true"]', function(){
-    closeAprsPredictionSettingsModal();
-});
-
-$(document).on('click', '[data-aprs-callsign-close="true"]', function(){
-    closeAprsCallsignSummaryModal();
-});
-
-$(document).on('click', '#aprsPredictionModalSubmitBtn', function(){
-    saveAprsPredictionSettingsModal();
-});
-
-$(document).on('keydown', function(e){
-    if (e.key !== 'Escape') {
-        return;
-    }
-
-    if ($('#aprsPredictionModal').hasClass('is-open')) {
-        closeAprsPredictionSettingsModal();
-    }
-
-    if ($('#aprsCallsignModal').hasClass('is-open')) {
-        closeAprsCallsignSummaryModal();
-    }
-});
-
-function handleAprsRefreshComplete(data) {
-    var cs = data && data.callsign ? data.callsign.toString().toUpperCase() : '';
-    if (!cs) {
-        return;
-    }
-    delete aprs_refresh_pending[cs];
-    setAprsRefreshPending(cs, false);
-}
-
-function handleAprsCallsignRemoved(data) {
-    var cs = data && data.callsign ? data.callsign.toString().toUpperCase() : '';
-    if (!cs) {
-        return;
-    }
-
-    delete aprs_telemetry_cache[cs];
-    delete aprs_last_rx_ms[cs];
-    delete aprs_refresh_pending[cs];
-    delete aprs_prediction_meta_cache[cs];
-
-    var summaryModal = $('#aprsCallsignModal');
-    var activeCs = (summaryModal.attr('data-callsign') || '').toString().toUpperCase();
-    if (summaryModal.hasClass('is-open') && activeCs === cs) {
-        closeAprsCallsignSummaryModal();
-    }
-
-    if (typeof balloon_positions !== 'undefined' && balloon_positions.hasOwnProperty(cs)) {
-        try {
-            if (typeof hideBalloon === 'function') {
-                hideBalloon(cs);
-            }
-            delete balloon_positions[cs];
-        } catch (e) {
-            console.warn('Error removing balloon layers for', cs, e);
-        }
-    }
-
-    getAprsListElement().find('li[data-callsign="' + cs + '"]').remove();
-
-    if (getFollowedCallsign() === cs) {
-        balloon_currently_following = 'none';
-        if (typeof window !== 'undefined' && typeof window.balloon_currently_chased !== 'undefined') {
-            window.balloon_currently_chased = 'none';
-        }
-    }
-
-    updateAprsFollowIndicators();
-    updateAprsStatusIndicator();
-}
-
-function showAprsPanel(callsign) {
-    // Show the APRS section in the settings panel
-    if (typeof showSettingsPanel === 'function') {
-        showSettingsPanel('aprs');
-    }
-    
-    // Find the matching callsign row in the APRS list and highlight it
-    var csKey = (callsign || '').toString().toUpperCase();
-    var row = $('#aprsList').find('li[data-callsign="' + csKey + '"]');
-    
-    if (row.length > 0) {
-        // Scroll the row into view after the panel animation completes
-        setTimeout(function() {
-            row[0].scrollIntoView({behavior: 'smooth', block: 'nearest'});
-            
-            // Apply highlight animation
-            row.addClass('highlight');
-            
-            // Remove highlight after 2 seconds
-            setTimeout(function() {
-                row.removeClass('highlight');
-            }, 2000);
-        }, 300);
-    }
-}
-
-function registerAprsSocketHandlers() {
-    if (typeof socket === 'undefined' || !socket || socket._chasemapperAprsHandlersRegistered) {
-        return;
-    }
-
-    socket.on('aprs_refresh_complete', handleAprsRefreshComplete);
-    socket.on('aprs_callsign_removed', handleAprsCallsignRemoved);
-    socket._chasemapperAprsHandlersRegistered = true;
-}
 
 $(document).on('click', '#unitSelection .button-select-btn', function(){
     var val = $(this).data('value');
-    setButtonGroupValue('#unitSelection', val, 'value');
+    setButtonGroupValue('#unitSelection', val);
     try { localStorage.setItem('chasemapper_units', val); } catch(e) { /* ignore */ }
     clientSettingsUpdate();
     // Redraw the telemetry card now rather than on the next packet.
@@ -1981,44 +491,33 @@ $(document).on('click', '#unitSelection .button-select-btn', function(){
     }
 });
 
-$(document).on('change', '#timezoneSelection', function(){
-    clientSettingsUpdate();
-});
-
-$(document).on('click', '#destructiveConfirmModalCancelBtn, [data-destructive-close="true"]', function(){
-    hideDestructiveConfirmModal();
-});
+$(document).on('change', '#timezoneSelection, #predUpdateRate', clientSettingsUpdate);
 
 $(document).on('click', '#destructiveConfirmModalSubmitBtn', function(){
-    var callback = _destructiveConfirmCallback;
-    hideDestructiveConfirmModal();
-    if (callback) {
-        callback();
+    closeModal('destructiveConfirmModal');
+    if (_destructiveConfirmCallback) {
+        _destructiveConfirmCallback();
     }
 });
 
 // Theme selector and use-current-location handler
 $(document).on('click', '#themeSelect .button-select-btn', function(){
     var val = $(this).data('value');
-    setButtonGroupValue('#themeSelect', val, 'value');
+    setButtonGroupValue('#themeSelect', val);
     localStorage.setItem('chasemapper_theme', val);
-    if (val === 'dark') applyTheme(true); else applyTheme(false);
+    applyTheme(val === 'dark');
 });
 
 // Camera angle (2D top-down / 3D tilted) — replaces the old floating
 // map button; toggles the Cesium camera pitch via cesium-map.js.
 $(document).on('click', '#cameraAngleGroup .button-select-btn', function(){
     var val = $(this).data('value');
-    setButtonGroupValue('#cameraAngleGroup', val, 'value');
+    setButtonGroupValue('#cameraAngleGroup', val);
     if (val === '2d') {
         if (typeof set2DMode === 'function') set2DMode();
     } else {
         if (typeof set3DMode === 'function') set3DMode();
     }
-});
-
-$(document).on('click', '#timezoneOptions option', function(){
-    clientSettingsUpdate();
 });
 
 $(document).on('change', '#cesiumMapModeSelect', function(){
@@ -2072,8 +571,6 @@ $(document).on('click', '#applyLocation', function(){
     }
 });
 
-
-
 $(document).on('change', '#aprsPollInterval', function(){
     var v = parseInt($('#aprsPollInterval').val());
     if (!isNaN(v)){
@@ -2082,24 +579,3 @@ $(document).on('change', '#aprsPollInterval', function(){
         updateAprsStatusIndicator();
     }
 });
-
-window.setInterval(function(){
-    updateAprsStatusIndicator();
-    updateAllAprsRowStaleness();
-
-    var now = Date.now();
-    Object.keys(aprs_refresh_pending).forEach(function(csKey) {
-        if ((now - aprs_refresh_pending[csKey]) > 20000) {
-            delete aprs_refresh_pending[csKey];
-            setAprsRefreshPending(csKey, false);
-        }
-    });
-
-    var summaryModal = $('#aprsCallsignModal');
-    if (summaryModal.hasClass('is-open')) {
-        var activeCs = (summaryModal.attr('data-callsign') || '').toString().toUpperCase();
-        if (activeCs) {
-            renderAprsCallsignSummaryModal(activeCs);
-        }
-    }
-}, 2000);

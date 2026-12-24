@@ -2,18 +2,15 @@
 
 export const MOBILE_STATE_TIMEOUT_MS = 3000;
 export const ROUTE_TIMEOUT_MS = 9000;
-export const LATEST_ROUTE_TIMEOUT_MS = 3000;
 // POST /api/device_position — the background-location-task fallback for
 // emitDevicePosition() (see location/backgroundLocationTask.ts). Single small
-// JSON point, same budget as LATEST_ROUTE_TIMEOUT_MS.
+// JSON point, same budget as MOBILE_STATE_TIMEOUT_MS.
 export const DEVICE_POSITION_TIMEOUT_MS = 3000;
 // Full-history payload (up to 20k path points per tracked callsign) — needs more room
 // than the compact mobile_state poll.
 export const TELEMETRY_ARCHIVE_TIMEOUT_MS = 8000;
 
-export const MOBILE_STATE_POLL_ACTIVE_MS = 2000; // foreground + active chase navigation
-export const MOBILE_STATE_POLL_PASSIVE_MS = 5000; // foreground + map open but passive
-export const MOBILE_STATE_POLL_BACKGROUND_MS = 20000; // background / low-power (15-30s range)
+export const MOBILE_STATE_POLL_MS = 2000;
 
 // How often an active route is recomputed against the target's latest position — the
 // server never recomputes this on its own, so without a periodic refresh the drawn
@@ -30,7 +27,6 @@ export const CIRCUIT_BREAKER_PAUSE_MS = 30000;
 
 // Device-position emit throttling — stays well under the server's ~120/min per-client_id
 // rate limit (see location/useLocationSharing.ts, wired up in Phase 5).
-export const DEVICE_POSITION_FOREGROUND_INTERVAL_MS = 4000;
 export const DEVICE_POSITION_BACKGROUND_INTERVAL_MS = 20000;
 
 // Other chasers' cars are dropped from the map once nothing has been heard from

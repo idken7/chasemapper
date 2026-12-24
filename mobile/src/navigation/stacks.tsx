@@ -48,7 +48,7 @@ export function AprsStack() {
       <AprsNativeStack.Screen
         name="CallsignDetail"
         component={CallsignDetailScreen}
-        options={({ route }) => ({ title: route.params.callsign })}
+        options={({ route }) => ({ title: route.params.callsign, headerTitleStyle: { fontFamily: fonts.mono } })}
       />
     </AprsNativeStack.Navigator>
   );

@@ -27,11 +27,16 @@ interface SettingsState {
   shareLocation: boolean;
 
   hydrate: () => Promise<void>;
-  setServerUrl: (url: string) => Promise<void>;
-  setApiKey: (key: string | null) => Promise<void>;
-  setChaserName: (name: string) => Promise<void>;
-  setUnits: (units: UnitSystem) => Promise<void>;
-  setShareLocation: (enabled: boolean) => Promise<void>;
+  setServerUrl: (url: string) => void;
+  setApiKey: (key: string | null) => void;
+  setChaserName: (name: string) => void;
+  setUnits: (units: UnitSystem) => void;
+  setShareLocation: (enabled: boolean) => void;
+}
+
+// Settings apply at once. If saving fails, they still hold until the app restarts.
+function persist(write: Promise<void>) {
+  write.catch((err) => console.warn('Could not save a setting', err));
 }
 
 export const useSettingsStore = create<SettingsState>((set) => ({
@@ -63,32 +68,28 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     });
   },
 
-  setServerUrl: async (url) => {
-    await AsyncStorage.setItem(SERVER_URL_KEY, url);
-    set({ serverUrl: url });
+  setServerUrl: (serverUrl) => {
+    set({ serverUrl });
+    persist(AsyncStorage.setItem(SERVER_URL_KEY, serverUrl));
   },
 
-  setApiKey: async (key) => {
-    if (key) {
-      await SecureStore.setItemAsync(API_KEY_SECURE_KEY, key);
-    } else {
-      await SecureStore.deleteItemAsync(API_KEY_SECURE_KEY);
-    }
-    set({ apiKey: key });
+  setApiKey: (apiKey) => {
+    set({ apiKey });
+    persist(apiKey ? SecureStore.setItemAsync(API_KEY_SECURE_KEY, apiKey) : SecureStore.deleteItemAsync(API_KEY_SECURE_KEY));
   },
 
-  setChaserName: async (name) => {
-    await AsyncStorage.setItem(CHASER_NAME_KEY, name);
-    set({ chaserName: name });
+  setChaserName: (chaserName) => {
+    set({ chaserName });
+    persist(AsyncStorage.setItem(CHASER_NAME_KEY, chaserName));
   },
 
-  setUnits: async (units) => {
-    await AsyncStorage.setItem(UNITS_KEY, units);
+  setUnits: (units) => {
     set({ units });
+    persist(AsyncStorage.setItem(UNITS_KEY, units));
   },
 
-  setShareLocation: async (enabled) => {
-    await AsyncStorage.setItem(SHARE_LOCATION_KEY, enabled ? '1' : '0');
-    set({ shareLocation: enabled });
+  setShareLocation: (shareLocation) => {
+    set({ shareLocation });
+    persist(AsyncStorage.setItem(SHARE_LOCATION_KEY, shareLocation ? '1' : '0'));
   },
 }));

@@ -3,13 +3,10 @@
 
 export const colors = {
   bg: '#0a0d16',
-  bgElevated: '#121728',
-  bgCard: 'rgba(10,13,22,0.85)',
-  bgCardStrong: 'rgba(10,13,22,0.92)',
+  bgCard: '#121728',
   bgSheet: '#141a2c',
+  bgControl: 'rgba(255,255,255,0.08)', // fill of secondary buttons, segments and inputs
   border: 'rgba(255,255,255,0.1)',
-  borderSubtle: 'rgba(255,255,255,0.08)',
-  borderAccent: 'rgba(255,203,5,0.3)',
 
   accent: '#FFCB05', // maize — active tab, primary CTA, own-balloon/target highlight
   accentDim: 'rgba(255,203,5,0.16)',
@@ -21,11 +18,11 @@ export const colors = {
   landing: '#e6eef6', // predicted-landing marker
 
   text: '#e6eef6',
-  textMuted: 'rgba(230,238,246,0.62)',
-  textFaint: 'rgba(230,238,246,0.45)',
+  textMuted: 'rgba(230,238,246,0.72)',
+  textFaint: 'rgba(230,238,246,0.58)', // dimmest text that still clears 4.5:1 on every surface
 
   danger: '#e05a5a',
-  dangerText: '#e77',
+  dangerDim: 'rgba(224,90,90,0.14)',
   warn: '#ffce6b',
   error: '#ff8a8a',
   success: '#8fb6e6',
@@ -40,6 +37,18 @@ export const fonts = {
   monoMedium: 'IBMPlexMono_500Medium',
 } as const;
 
+export const fontSizes = {
+  xs: 11,
+  sm: 13,
+  md: 15,
+  lg: 17,
+  xl: 20,
+  xxl: 24,
+} as const;
+
+// Larger accessibility text sizes stop growing here so dense rows stay intact.
+export const maxFontScale = 1.4;
+
 export const spacing = {
   xs: 4,
   sm: 8,
@@ -52,12 +61,12 @@ export const spacing = {
 export const radii = {
   sm: 8,
   md: 10,
-  lg: 14,
   xl: 16,
-  xxl: 18,
   pill: 999,
 } as const;
 
 export const layout = {
-  tabBarHeight: 66,
+  tabBarHeight: 49,
+  screenPadding: 16,
+  minTouchTarget: 44,
 } as const;

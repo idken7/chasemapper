@@ -306,6 +306,34 @@ var devicePositionError = function(error){
 	}
 }
 
+var BEARING_ACK_TIMEOUT_MS = 5000;
+
+// Send a bearing from this browser; `fields` holds bearing_type, bearing and any
+// position. The server adds our name to `source`, so bearings from different
+// people can be told apart. onResult(result, reason) is called with 'sent',
+// 'rejected' or, if nothing has come back in time, 'no_reply' (which a late
+// reply can still follow).
+function emitManualBearing(fields, onResult){
+	var rejected = false;
+	// A rejection arrives before the acknowledgement.
+	function onRejected(data){
+		rejected = true;
+		onResult('rejected', data.reason);
+	}
+	var timer = setTimeout(function(){ onResult('no_reply'); }, BEARING_ACK_TIMEOUT_MS);
+	socket.on('bearing_rejected', onRejected);
+	socket.emit('add_manual_bearing', $.extend({
+		type: 'BEARING',
+		source: 'EasyBearing',
+		client_id: my_car_client_id,
+		name: getMyCarName() || undefined
+	}, fields), function(){
+		clearTimeout(timer);
+		socket.off('bearing_rejected', onRejected);
+		if (!rejected) onResult('sent');
+	});
+}
+
 //
 // Rendering of other connected chasers' live positions.
 //
@@ -376,7 +404,7 @@ function updateChaserCountDisplay(count){
 	if (!el){
 		return;
 	}
-	el.textContent = count + (count === 1 ? ' connected' : ' connected');
+	el.textContent = count + ' connected';
 }
 
 function updateChaserRosterDisplay(){

@@ -156,7 +156,7 @@ function onConnect() {
     console.log("SondeHub Websockets Connected - Subscribed to " + clientTopic);
 };
 
-function connectionError(error) {
+function connectionError() {
     clientConnected = false;
     clientActive = false;
     console.log("SondeHub Websockets Connection Error");
@@ -287,23 +287,12 @@ ChaseCar.markRecovered = function(serial, lat, lon, recovered, callsign, notes){
         "description": notes
     };
 
-    $.ajax({
+    return $.ajax({
         type: "PUT",
         url: ChaseCar.recovery_uri,
         contentType: "application/json; charset=utf-8",
         dataType: "json",
         data: JSON.stringify(_doc),
-    }).done(function(data) {
-        console.log(data);
-        alert("Recovery Reported OK!");
-    })
-    .fail(function(jqXHR, textStatus, error) {
-        try {
-            _fail_resp = JSON.parse(jqXHR.responseText);
-            alert("Error Submitting Recovery Report: " + _fail_resp.message);
-        } catch(err) {
-            alert("Error Submitting Recovery Report.");
-        }
-    })
-
+        timeout: 20000
+    });
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
 import { SimpleSheet } from './SimpleSheet';
 import { useBottomSheetStore, type SheetKind } from '../../store/bottomSheetStore';
 import { PredictionSettingsSheet } from '../../screens/sheets/PredictionSettingsSheet';
@@ -23,7 +23,7 @@ export function BottomSheetHost() {
   // still-visible, still-sliding-away sheet.
   const lastRef = useRef<{ sheet: SheetKind; callsign: string | null }>({ sheet, callsign });
   if (sheet) lastRef.current = { sheet, callsign };
-  const rendered = sheet ? { sheet, callsign } : lastRef.current;
+  const rendered = lastRef.current;
 
   return (
     <SimpleSheet visible={sheet !== null} onClose={close}>

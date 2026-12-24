@@ -372,16 +372,6 @@
         return document.getElementById('cesiumMeasurePanel');
     }
 
-    function formatMeasureDistance(meters) {
-        if (!isFinite(meters) || meters < 0) {
-            return '0 m';
-        }
-        if (meters >= 1000) {
-            return (meters / 1000).toFixed(meters >= 10000 ? 1 : 2) + ' km';
-        }
-        return Math.round(meters) + ' m';
-    }
-
     function computeMeasureDistance(points) {
         if (!Array.isArray(points) || points.length < 2) {
             return 0;
@@ -406,30 +396,20 @@
             return;
         }
 
-        var distanceText = formatMeasureDistance(computeMeasureDistance(cesiumState.measurePoints));
-        var pointCountText = String(cesiumState.measurePoints.length);
-        var statusText = cesiumState.measureModeActive ? 'Click points on the map. Double-click to finish.' : 'Measurement saved.';
+        var isMeasuring = cesiumState.measureModeActive;
+        var pointCount = cesiumState.measurePoints.length;
+        var isOpen = isMeasuring || pointCount > 1;
 
-        var distanceEl = panel.querySelector('#cesiumMeasureDistance');
-        var pointsEl = panel.querySelector('#cesiumMeasureCount');
-        var statusEl = panel.querySelector('#cesiumMeasureStatus');
-        var toggleBtn = panel.querySelector('#cesiumMeasureToggleBtn');
+        panel.querySelector('#cesiumMeasureDistance').innerHTML =
+            quantityHtml(formatDistance(computeMeasureDistance(cesiumState.measurePoints)));
+        panel.querySelector('#cesiumMeasureStatus').textContent = !isMeasuring ? pointCount + ' points' :
+            pointCount ? 'Click to add points. Double-click to finish.' : 'Click the map to set the first point.';
+        panel.querySelector('#cesiumMeasureToggleBtn').textContent = isMeasuring ? 'Finish' : 'Measure again';
+        panel.querySelector('#cesiumMeasureClearBtn').disabled = pointCount === 0;
 
-        if (distanceEl) {
-            distanceEl.textContent = distanceText;
-        }
-        if (pointsEl) {
-            pointsEl.textContent = pointCountText;
-        }
-        if (statusEl) {
-            statusEl.textContent = statusText;
-        }
-        if (toggleBtn) {
-            toggleBtn.textContent = cesiumState.measureModeActive ? 'Finish' : 'Measure again';
-        }
-
-        panel.classList.toggle('is-open', cesiumState.measureModeActive || cesiumState.measurePoints.length > 1);
-        panel.setAttribute('aria-hidden', cesiumState.measureModeActive || cesiumState.measurePoints.length > 1 ? 'false' : 'true');
+        panel.classList.toggle('is-open', isOpen);
+        panel.setAttribute('aria-hidden', String(!isOpen));
+        document.getElementById('measureDistanceButton').setAttribute('aria-pressed', String(isMeasuring));
     }
 
     function clearCesiumMeasureEntities() {
@@ -1107,10 +1087,10 @@
     // bare stars. Hold a navy backdrop with a "Loading map" chip over that gap.
     function showMapLoading(viewer) {
         var chip = document.createElement('div');
-        chip.className = 'map-loading-chip';
+        chip.className = 'map-chip';
         chip.setAttribute('role', 'status');
         chip.textContent = 'Loading map…';
-        document.body.appendChild(chip);
+        document.getElementById('mapNotices').appendChild(chip);
 
         var scene = viewer.scene;
         var skyBoxShown = scene.skyBox && scene.skyBox.show;
@@ -1119,29 +1099,30 @@
             scene.skyBox.show = false;
         }
 
-        var finished = false;
-        var sawTiles = false;
-        var fallback = null;
-        var removeListener = null;
+        // Usable once ground is drawn under the screen centre and most tiles are
+        // in; the last few can take many seconds longer.
+        var mostQueued = 0;
+        function isMapUsable(queued) {
+            mostQueued = Math.max(mostQueued, queued);
+            var centre = new Cesium.Cartesian2(scene.canvas.clientWidth / 2, scene.canvas.clientHeight / 2);
+            return queued <= mostQueued / 2 && !!scene.globe.pick(viewer.camera.getPickRay(centre), scene);
+        }
+        var removeListener;
         function finish() {
-            if (finished) return;
-            finished = true;
             window.clearTimeout(fallback);
-            if (removeListener) removeListener();
+            removeListener();
             if (scene.skyBox) {
                 scene.skyBox.show = skyBoxShown;
             }
             chip.remove();
         }
+        // Offline with no tile coverage nothing may ever be drawn.
+        var fallback = window.setTimeout(finish, 12000);
         removeListener = scene.globe.tileLoadProgressEvent.addEventListener(function(queued) {
-            if (queued > 0) {
-                sawTiles = true;
-            } else if (sawTiles) {
+            if (isMapUsable(queued)) {
                 finish();
             }
         });
-        // Offline with no tile coverage the queue may never drain.
-        fallback = window.setTimeout(finish, 12000);
     }
 
     function ensureViewer() {
@@ -1156,16 +1137,6 @@
         var container = getCesiumContainer();
         if (!container) {
             return null;
-        }
-
-        // Show loader overlay if present
-        try {
-            var loaderEl = document.getElementById('cesiumLoader');
-            if (loaderEl) {
-                loaderEl.style.display = 'block';
-            }
-        } catch (e) {
-            // ignore
         }
 
         var viewer = new Cesium.Viewer(container, {
@@ -1292,16 +1263,6 @@
             // ignore
         }
 
-        // Hide loader overlay if present
-        try {
-            var loaderEl2 = document.getElementById('cesiumLoader');
-            if (loaderEl2) {
-                loaderEl2.style.display = 'none';
-            }
-        } catch (e) {
-            // ignore
-        }
-
         // Apply the selected imagery/terrain/tiles mode once the viewer exists.
         try {
             applyCesiumMapMode(getStoredMapMode(), {persist: false});
@@ -1317,10 +1278,7 @@
         var cesiumContainer = getCesiumContainer();
 
         // When Cesium (3D) is active, hide the Leaflet container so it isn't
-        // rendering tiles/markers underneath the 3D canvas. Leaflet remains the
-        // source of truth for state (layers persist in memory); only its
-        // container is hidden. Leaflet's controls are reparented to <body> in
-        // moveLeafletControlsToBody() so they stay usable while #map is hidden.
+        // rendering tiles/markers underneath the 3D canvas.
         // Switching back to 2D calls map.invalidateSize() to re-measure/redraw.
         if (mapContainer) {
             mapContainer.style.display = active ? 'none' : '';
@@ -1387,7 +1345,6 @@
 
         var colour = payload && payload.colour ? payload.colour : (balloonState && balloonState.colour ? balloonState.colour : 'blue');
         var visible = payload && payload.visible !== undefined ? !!payload.visible : (balloonState ? balloonState.visible !== false : true);
-        var callsignLabel = callsign;
         
         // Determine balloon state and select appropriate icon
         var alt = parseFloat(latest.position[2]) || 0;
@@ -1602,14 +1559,21 @@
             },
             label: {
                 text: name || key,
-                font: '14px sans-serif',
-                pixelOffset: new Cesium.Cartesian2(0, 28),
+                font: '600 14px "Space Grotesk", sans-serif',
+                pixelOffset: new Cesium.Cartesian2(0, 32),
                 fillColor: Cesium.Color.WHITE,
+                outlineColor: Cesium.Color.fromCssColorString('#0a0d16'),
+                outlineWidth: 4,
+                style: Cesium.LabelStyle.FILL_AND_OUTLINE,
                 heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
                 disableDepthTestDistance: Number.POSITIVE_INFINITY
             }
         });
     }
+
+    // Terrain sampling is slow, so a route can be replaced or cleared before
+    // it is drawn; only the latest one may be.
+    var routeDrawSeq = 0;
 
     // Show a polyline route on the Cesium map. Expects an array of {lat, lng} objects.
     function showChaseRouteOnCesium(latlngs) {
@@ -1617,6 +1581,7 @@
         if (!viewer || !cesiumState.active || !Array.isArray(latlngs) || latlngs.length === 0) {
             return;
         }
+        var draw = ++routeDrawSeq;
         // Prepare cartographics for terrain sampling (latlngs may be {lat,lng}
         // objects or plain [lat,lon] arrays - toCesiumPoint accepts both).
         try {
@@ -1624,6 +1589,7 @@
             var cartos = normalizedPoints.map(function(p){ return Cesium.Cartographic.fromDegrees(p[1], p[0]); });
             if (viewer.terrainProvider && typeof Cesium.sampleTerrainMostDetailed === 'function') {
                 Cesium.sampleTerrainMostDetailed(viewer.terrainProvider, cartos).then(function(updated){
+                    if (draw !== routeDrawSeq) return;
                     try {
                         var positions = updated.map(function(c){ return Cesium.Cartesian3.fromRadians(c.longitude, c.latitude, c.height || 0); });
                         var id = 'CHASE_ROUTE:route';
@@ -1642,7 +1608,8 @@
                     } catch (e) {
                         console.warn('Failed to create sampled route', e);
                     }
-                }).catch(function(err){
+                }).catch(function(){
+                    if (draw !== routeDrawSeq) return;
                     // Fall back to ground-clamped polyline if sampling failed
                     var positions = toCesiumPositionList(latlngs, {densify: false});
                     var id = 'CHASE_ROUTE:route';
@@ -1683,6 +1650,7 @@
     }
 
     function clearChaseRouteOnCesium() {
+        routeDrawSeq++;
         var viewer = cesiumState.viewer;
         if (!viewer) return;
         try {
@@ -2200,6 +2168,11 @@
             return {x: width / 2, y: bottomEdge / 2};
         }
 
+        // On a phone a panel spans the screen, so there is no side to favour.
+        if (rect.width > width * 0.75) {
+            return {x: width / 2, y: height / 2};
+        }
+
         var onLeft = rect.left < (width / 2);
         if (onLeft) {
             var rightEdge = Math.min(Math.max(rect.right, 0), width);
@@ -2278,88 +2251,6 @@
         }
     }
 
-    var leafletControlsState = {
-        savedParent: null,
-        savedPlaceholder: null,
-        savedStyles: null
-    };
-
-    function moveLeafletControlsToBody() {
-        try {
-            var container = document.querySelector('.leaflet-control-container');
-            if (!container || container.getAttribute('data-moved') === '1') {
-                return;  // Already moved or doesn't exist
-            }
-
-            // Save original parent and position
-            leafletControlsState.savedParent = container.parentNode;
-            leafletControlsState.savedPlaceholder = document.createComment('leaflet-control-container placeholder');
-
-            // Save all inline styles to restore them later
-            leafletControlsState.savedStyles = container.getAttribute('style') || '';
-
-            // Insert placeholder where the container was
-            leafletControlsState.savedParent.insertBefore(leafletControlsState.savedPlaceholder, container);
-
-            // .leaflet-control-container has no in-flow content of its own (its
-            // .leaflet-top/.leaflet-bottom children are all position:absolute), so
-            // its getBoundingClientRect() is always 0x0 - freezing width/height to
-            // that snapshot collapsed the containing block for any left-anchored
-            // control (e.g. the routing/directions panel), even though right-anchored
-            // ones happened to still render. Span the viewport instead and rely on
-            // Leaflet's own pointer-events model (.leaflet-top/.leaflet-bottom: none,
-            // .leaflet-control: auto) so empty space still passes clicks through to
-            // the map underneath.
-            container.style.position = 'fixed';
-            container.style.top = '0px';
-            container.style.left = '0px';
-            container.style.width = '100%';
-            container.style.height = '100%';
-            container.style.zIndex = '2147483647';
-            container.style.pointerEvents = 'none';
-            container.setAttribute('data-moved', '1');
-
-            // Append to document.body
-            document.body.appendChild(container);
-        } catch (e) {
-            console.warn('Failed to move Leaflet controls:', e);
-        }
-    }
-
-    function restoreLeafletControls() {
-        try {
-            var container = document.querySelector('.leaflet-control-container');
-            if (!container || container.getAttribute('data-moved') !== '1') {
-                return;  // Not moved or already restored
-            }
-
-            // Remove the container from body
-            if (container.parentNode === document.body) {
-                document.body.removeChild(container);
-            }
-
-            // Restore to original parent using placeholder
-            if (leafletControlsState.savedParent && leafletControlsState.savedPlaceholder) {
-                leafletControlsState.savedParent.insertBefore(container, leafletControlsState.savedPlaceholder);
-                leafletControlsState.savedParent.removeChild(leafletControlsState.savedPlaceholder);
-            }
-
-            // Restore original inline styles
-            if (leafletControlsState.savedStyles) {
-                container.setAttribute('style', leafletControlsState.savedStyles);
-            } else {
-                container.removeAttribute('style');
-            }
-            container.removeAttribute('data-moved');
-
-            leafletControlsState.savedParent = null;
-            leafletControlsState.savedPlaceholder = null;
-            leafletControlsState.savedStyles = null;
-        } catch (e) {
-            console.warn('Failed to restore Leaflet controls:', e);
-        }
-    }
-
     function applyCesiumMapViewState(active) {
         var next = !!active;
         cesiumState.active = next;
@@ -2374,8 +2265,6 @@
         }
 
         if (next) {
-            // Enable 3D view: move controls and set cesium-active class
-            moveLeafletControlsToBody();
             cesiumContainer.classList.add('cesium-active');
 
             var isNewViewer = !cesiumState.viewer;
@@ -2415,8 +2304,6 @@
                 }
             }
         } else {
-            // Disable 3D view: restore controls and remove cesium-active class
-            restoreLeafletControls();
             cesiumContainer.classList.remove('cesium-active');
 
             setContainerVisible(false);

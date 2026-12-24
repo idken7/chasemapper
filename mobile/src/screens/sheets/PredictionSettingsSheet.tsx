@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Touchable } from '../../components/ui/Touchable';
-import { StyleSheet, TextInput, View } from 'react-native';
-import { HeadingText, MonoText } from '../../components/ui/Text';
+import { SheetInput } from '../../components/sheets/SheetField';
+import { SheetLayout } from '../../components/sheets/SheetLayout';
+import { parseNumber } from '../../components/sheets/numberInput';
 import { useConfigStore } from '../../store/configStore';
+import { useConnectionStore } from '../../store/connectionStore';
 import { emitAprsPredictionOverrideUpdate } from '../../api/socket';
-import { colors, fonts, radii, spacing } from '../../theme/tokens';
+import { NOT_CONNECTED } from './messages';
 
 type Props = {
   callsign: string;
@@ -13,114 +14,44 @@ type Props = {
 
 export function PredictionSettingsSheet({ callsign, onDone }: Props) {
   const config = useConfigStore((s) => s.config);
+  const connected = useConnectionStore((s) => s.status === 'connected');
   const override = config?.aprs_prediction_overrides?.[callsign];
 
-  const [burstAltitude, setBurstAltitude] = useState(
-    String(override?.pred_burst ?? config?.pred_burst ?? '')
-  );
-  const [descentRate, setDescentRate] = useState(
-    String(override?.pred_desc_rate ?? config?.pred_desc_rate ?? '')
-  );
+  const [burstAltitude, setBurstAltitude] = useState(String(override?.pred_burst ?? config?.pred_burst ?? ''));
+  const [descentRate, setDescentRate] = useState(String(override?.pred_desc_rate ?? config?.pred_desc_rate ?? ''));
+  const [submitted, setSubmitted] = useState(false);
+
+  const pred_burst = parseNumber(burstAltitude, 1, 60000);
+  const pred_desc_rate = parseNumber(descentRate, 0.1, 100);
 
   const handleSave = () => {
-    const pred_burst = Number(burstAltitude);
-    const pred_desc_rate = Number(descentRate);
-    emitAprsPredictionOverrideUpdate({
-      callsign,
-      pred_burst: Number.isFinite(pred_burst) ? pred_burst : undefined,
-      pred_desc_rate: Number.isFinite(pred_desc_rate) ? pred_desc_rate : undefined,
-    });
+    setSubmitted(true);
+    if (!connected || pred_burst === null || pred_desc_rate === null) return;
+    emitAprsPredictionOverrideUpdate({ callsign, pred_burst, pred_desc_rate });
     onDone();
   };
 
   return (
-    <View style={styles.container}>
-      <HeadingText style={styles.title}>Prediction Settings</HeadingText>
-      <MonoText style={styles.subtitle}>for {callsign}</MonoText>
-
-      <MonoText style={styles.fieldLabel}>Burst Altitude (m)</MonoText>
-      <TextInput
-        style={styles.input}
+    <SheetLayout
+      title="Prediction settings"
+      subtitle={`For ${callsign} only`}
+      error={submitted && !connected ? NOT_CONNECTED : null}
+      action={{ label: 'Save override', onPress: handleSave }}
+    >
+      <SheetInput
+        label="Burst altitude (m)"
         value={burstAltitude}
         onChangeText={setBurstAltitude}
-        keyboardType="numeric"
-        placeholderTextColor={colors.textFaint}
+        keyboardType="decimal-pad"
+        error={submitted && pred_burst === null ? 'Enter an altitude from 1 to 60000 m' : null}
       />
-
-      <MonoText style={styles.fieldLabel}>Descent Rate (m/s)</MonoText>
-      <TextInput
-        style={styles.input}
+      <SheetInput
+        label="Descent rate (m/s)"
         value={descentRate}
         onChangeText={setDescentRate}
-        keyboardType="numeric"
-        placeholderTextColor={colors.textFaint}
+        keyboardType="decimal-pad"
+        error={submitted && pred_desc_rate === null ? 'Enter a rate from 0.1 to 100 m/s' : null}
       />
-
-      <View style={styles.actions}>
-        <Touchable style={styles.cancelButton} onPress={onDone}>
-          <MonoText style={styles.cancelLabel}>Cancel</MonoText>
-        </Touchable>
-        <Touchable style={styles.saveButton} onPress={handleSave}>
-          <MonoText style={styles.saveLabel}>Save Override</MonoText>
-        </Touchable>
-      </View>
-    </View>
+    </SheetLayout>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    padding: spacing.xxl,
-  },
-  title: {
-    fontSize: 16,
-    marginBottom: 2,
-  },
-  subtitle: {
-    fontSize: 12.5,
-    color: colors.textMuted,
-    marginBottom: spacing.xl,
-  },
-  fieldLabel: {
-    fontSize: 12,
-    color: colors.textMuted,
-    marginBottom: spacing.xs,
-  },
-  input: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.md,
-    padding: 11,
-    color: colors.text,
-    fontFamily: fonts.monoMedium,
-    fontSize: 14,
-    marginBottom: spacing.lg,
-  },
-  actions: {
-    flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: spacing.sm,
-    marginTop: spacing.sm,
-  },
-  cancelButton: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.md,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  cancelLabel: {
-    color: colors.text,
-    fontWeight: '600',
-  },
-  saveButton: {
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: radii.md,
-    backgroundColor: colors.accent,
-  },
-  saveLabel: {
-    color: colors.accentText,
-    fontWeight: '700',
-  },
-});

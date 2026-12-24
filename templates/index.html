@@ -1,29 +1,30 @@
+{% from '_assets.html' import asset %}
 {% from '_icons.html' import icon %}
 <!DOCTYPE HTML>
-<html>
+<html lang="en">
 <head>
+    <meta charset="utf-8">
     <title>Project Horus Chase Mapper</title>
 
     <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
 
     <link href="{{ url_for('static', filename='css/bootstrap.min.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/tabulator_simple.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/font-awesome.min.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/jquery-ui.css') }}" rel="stylesheet">
     <link href="{{ url_for('static', filename='vendor/cesium/Widgets/widgets.css') }}" rel="stylesheet">
-    <link href="{{ url_for('static', filename='css/chasemapper.css') }}?v=20261224a" rel="stylesheet">
-
-    <link href="{{ url_for('static', filename='css/fonts.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/chasemapper.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/panels.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/app_shell.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/modals.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/route_panel.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/fonts.css') }}" rel="stylesheet">
 
     <!-- I should probably feel bad for using so many libraries, but apparently this is the way thing are done :-/ -->
     <script src="{{ url_for('static', filename='js/jquery-3.3.1.min.js')}}"></script>
     <script src="{{ url_for('static', filename='js/jquery-ui.min.js')}}"></script>
     <script src="{{ url_for('static', filename='js/socket.io.min.js') }}"></script>
     <!-- API key handling: must load before any AJAX request or Socket.IO connection. -->
-    <script src="{{ url_for('static', filename='js/auth.js') }}"></script>
-    <script src="{{ url_for('static', filename='js/connection_status.js') }}"></script>
+    <script src="{{ asset('js/auth.js') }}"></script>
+    <script src="{{ asset('js/connection_status.js') }}"></script>
 
-    <script src="{{ url_for('static', filename='js/tabulator.min.js') }}"></script>
 
     <script src="{{ url_for('static', filename='js/d3.v3.min.js') }}"></script>
     <script src="{{ url_for('static', filename='js/micropolar-v0.2.2.js') }}"></script>
@@ -31,47 +32,33 @@
          connectivity once the page has loaded once - see scripts/fetch_cesium.sh
          and the Dockerfile for how static/vendor/cesium/ gets populated. -->
     <script>window.CESIUM_BASE_URL = '{{ url_for("static", filename="vendor/cesium/") }}';</script>
-    <script>
-        // Provide a pre-Cesium global to control Ion token behavior. If no valid token
-        // is configured, set to undefined so Cesium doesn't include an empty token
-        // parameter and avoid 401 requests to the Ion service.
-        try {
-            var _cesium_pre_token = (typeof chase_config !== 'undefined' && chase_config && chase_config.cesium_ion_token) ? chase_config.cesium_ion_token : '';
-            if (!_cesium_pre_token || _cesium_pre_token.toString().trim() === '') {
-                window.__CESIUM_PRESET_ION_TOKEN = undefined;
-            } else {
-                window.__CESIUM_PRESET_ION_TOKEN = _cesium_pre_token;
-            }
-        } catch (e) { window.__CESIUM_PRESET_ION_TOKEN = undefined; }
-    </script>
     <script src="{{ url_for('static', filename='vendor/cesium/Cesium.js') }}"></script>
     <script>
-        // After Cesium loads, apply the pre-set token (or undefined) to prevent
-        // accidental empty-token requests.
-        try {
-            if (typeof Cesium !== 'undefined' && Cesium.Ion) {
-                if (typeof window.__CESIUM_PRESET_ION_TOKEN === 'undefined') {
-                    Cesium.Ion.defaultAccessToken = undefined;
-                } else {
-                    Cesium.Ion.defaultAccessToken = window.__CESIUM_PRESET_ION_TOKEN;
-                }
-            }
-        } catch (e) { console.warn('Cesium Ion post-load shim failed', e); }
+        // No Ion token is configured. Undefined rather than empty, which would be sent and answered with a 401.
+        if (window.Cesium) {
+            Cesium.Ion.defaultAccessToken = undefined;
+        }
     </script>
 
     <!-- Custom scripts -->
-    <script src="{{ url_for('static', filename='js/habitat.js') }}?v=20261025b"></script>
-    <script src="{{ url_for('static', filename='js/sondehub.js') }}?v=20261025b"></script>
-    <script src="{{ url_for('static', filename='js/utils.js') }}?v=20261224a"></script>
-    <script src="{{ url_for('static', filename='js/tables.js') }}?v=20261224a"></script>
-    <script src="{{ url_for('static', filename='js/settings.js') }}?v=20261224a"></script>
-    <script src="{{ url_for('static', filename='js/cesium-map.js') }}?v=20261224a"></script>
-    <script src="{{ url_for('static', filename='js/balloon.js') }}?v=20261223b"></script>
-    <script src="{{ url_for('static', filename='js/predictions.js') }}?v=20261025b"></script>
-    <script src="{{ url_for('static', filename='js/ui_dialogs.js') }}?v=20261223a"></script>
-    <script src="{{ url_for('static', filename='js/chase_routing.js') }}?v=20261224a"></script>
-    <script src="{{ url_for('static', filename='js/car.js') }}?v=20261223a"></script>
-    <script src="{{ url_for('static', filename='js/bearings.js') }}?v=20261224a"></script>
+    <script src="{{ asset('js/habitat.js') }}"></script>
+    <script src="{{ asset('js/sondehub.js') }}"></script>
+    <script src="{{ asset('js/utils.js') }}"></script>
+    <script src="{{ asset('js/tables.js') }}"></script>
+    <script src="{{ asset('js/settings.js') }}"></script>
+    <script src="{{ asset('js/aprs.js') }}"></script>
+    <script src="{{ asset('js/log_panel.js') }}"></script>
+    <script src="{{ asset('js/cesium-map.js') }}"></script>
+    <script src="{{ asset('js/balloon.js') }}"></script>
+    <script src="{{ asset('js/predictions.js') }}"></script>
+    <script src="{{ asset('js/telemetry_hydration.js') }}"></script>
+    <script src="{{ asset('js/map_scale.js') }}"></script>
+    <script src="{{ asset('js/modals.js') }}"></script>
+    <script src="{{ asset('js/ui_dialogs.js') }}"></script>
+    <script src="{{ asset('js/chase_routing.js') }}"></script>
+    <script src="{{ asset('js/route_panel.js') }}"></script>
+    <script src="{{ asset('js/car.js') }}"></script>
+    <script src="{{ asset('js/bearings.js') }}"></script>
     <script src="{{ url_for('static', filename='js/paho-mqtt.js') }}"></script>
 
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
@@ -90,93 +77,6 @@
         //  abort_path: plain array of [lat,lon,alt] abort prediction path points.
         var balloon_positions = {};
         var pending_prediction_updates = {};
-        var pending_telemetry_updates = [];
-        var initial_load_complete = false;
-
-        function queuePendingTelemetry(item) {
-            if (!item) {
-                return;
-            }
-            pending_telemetry_updates.push(item);
-        }
-
-        function replayArchiveEntry(callsign, entry) {
-            try {
-                var added = add_new_balloon(entry);
-                if (added && entry && entry.telem) {
-                    // add_new_balloon() (unlike the live handleTelemetry() path)
-                    // doesn't drive the "currently followed" payload - without
-                    // this, a payload already in flight when the page loads
-                    // never gets the bottom-left telemetry readout card until
-                    // its next live telemetry update arrives.
-                    if (balloon_currently_following === "none") {
-                        balloon_currently_following = entry.telem.callsign;
-                    }
-                    if (balloon_currently_following === entry.telem.callsign) {
-                        updateTelemReadoutCard(entry.telem);
-                    }
-                }
-                if (!added && entry && entry.telem) {
-                    queuePendingTelemetry(entry.telem);
-                }
-            } catch (e) {
-                console.warn('Archive replay failed for', callsign, e);
-                if (entry && entry.telem) {
-                    queuePendingTelemetry(entry.telem);
-                }
-            }
-        }
-
-        function flushPendingTelemetryQueue() {
-            if (pending_telemetry_updates.length === 0) {
-                return;
-            }
-
-            var queuedTelemetry = pending_telemetry_updates.slice();
-            pending_telemetry_updates = [];
-            queuedTelemetry.forEach(function(item) {
-                handleTelemetry(item);
-            });
-        }
-
-        function finalizeInitialHydration() {
-            if (initial_load_complete === true) {
-                return;
-            }
-
-            initial_load_complete = true;
-            flushPendingTelemetryQueue();
-            updateTelemetryTable();
-        }
-
-        // Fetch the server's telemetry archive and (re)build each balloon from it.
-        // Used both for the initial page-load hydration and to reconcile state on
-        // a socket reconnect (e.g. after a server restart), where the client may
-        // otherwise silently diverge from the server. add_new_balloon() rebuilds
-        // existing balloons from the archived full path, so replaying is safe to
-        // run more than once.
-        function fetchTelemetryArchive() {
-            $.ajax({
-                url: "/get_telemetry_archive",
-                dataType: 'json',
-                async: true,
-                success: function(data) {
-                    for (var callsign in data) {
-                        if (!Object.prototype.hasOwnProperty.call(data, callsign)) {
-                            continue;
-                        }
-                        replayArchiveEntry(callsign, data[callsign]);
-                    }
-                    finalizeInitialHydration();
-                },
-                error: function(xhr, status, error) {
-                    console.warn('Archive bootstrap request failed, continuing with queued telemetry hydration.', status, error);
-                },
-                complete: function() {
-                    finalizeInitialHydration();
-                }
-            });
-        }
 
         // The sonde we are currently following on the map
         var balloon_currently_following = "none";
@@ -187,25 +87,20 @@
         var vehicle_max_range = 200.0;
 
         // Chase car position.
-        // properties will contain:
         //   latest_data: [lat,lon, alt] (latest car position)
         //   heading: Car heading (to point icon appropriately.)
         //   active: whether a car marker has been placed yet
         //   path: plain array of [lat,lon,alt] breadcrumb points
         //   trackVisible: whether the breadcrumb tail should be shown
-        var chase_car_position = {latest_data: [], heading:0, active: false, path: [], trackVisible: true};
+        function emptyChaseCarPosition() {
+            return {latest_data: [], heading: 0, active: false, path: [], trackVisible: true};
+        }
+        var chase_car_position = emptyChaseCarPosition();
 
-        // Data Age variables - these are updated regularly to indicate
-        // if we haven't received data in a while.
-        var payload_data_age = 0.0;
-        var car_data_age = 0.0;
-        var pred_data_age = 0.0;
-
-        // Other markers which may be added. (TBD, probably other chase car positions via the LoRa payload?)
-        var misc_markers = {};
-
-        // Habitat chase cars
-        var habitat_chase_cars = {};
+        function clearChaseCar() {
+            window.clearChaseCarOnCesium();
+            chase_car_position = emptyChaseCarPosition();
+        }
 
         // Functions defined later.
         var setChaseCarTrack;
@@ -217,71 +112,6 @@
         var namespace = '/chasemapper';
         // Socket.IO instance.
         var socket;
-
-        function toUpperCallsign(value) {
-            return (value || '').toString().toUpperCase();
-        }
-
-        // escapeHtml() now lives in utils.js (loaded before this script) so
-        // it's available to bearing_entry.html / oclock.html too.
-
-        function getTrackedPayloadCallsigns() {
-            var tracked = [];
-            var seen = {};
-
-            if (typeof chase_config !== 'undefined' && Array.isArray(chase_config.aprs_callsigns)) {
-                chase_config.aprs_callsigns.forEach(function(cs) {
-                    var key = toUpperCallsign(cs);
-                    if (key && !seen[key]) {
-                        seen[key] = true;
-                        tracked.push(key);
-                    }
-                });
-            }
-
-            if (typeof balloon_positions !== 'undefined' && balloon_positions) {
-                Object.keys(balloon_positions).forEach(function(cs) {
-                    var key = toUpperCallsign(cs);
-                    if (!key || key === 'CAR' || seen[key]) {
-                        return;
-                    }
-                    seen[key] = true;
-                    tracked.push(key);
-                });
-            }
-
-            tracked.sort();
-            return tracked;
-        }
-
-        function renderAgeRows(labelPrefix, callsigns, getAgeSecondsFn, badThresholdSeconds, noDataText) {
-            if (!Array.isArray(callsigns) || callsigns.length === 0) {
-                return {
-                    html: labelPrefix + ': No Data.',
-                    hasBad: false,
-                    hasRows: false
-                };
-            }
-
-            var lines = [];
-            var hasBad = false;
-
-            callsigns.forEach(function(cs) {
-                var ageSec = getAgeSecondsFn(cs);
-                var hasAge = isNaN(ageSec) === false && ageSec >= 0;
-                var isBad = !hasAge || ageSec > badThresholdSeconds;
-                hasBad = hasBad || isBad;
-                var cssClass = isBad ? 'dataAgeBad' : 'dataAgeOK';
-                var ageText = hasAge ? (ageSec + 's') : noDataText;
-                lines.push("<span class='" + cssClass + "'>" + escapeHtml(cs) + ": " + escapeHtml(ageText) + "</span>");
-            });
-
-            return {
-                html: labelPrefix + ':<br>' + lines.join('<br>'),
-                hasBad: hasBad,
-                hasRows: true
-            };
-        }
 
         $(document).ready(function() {
 
@@ -296,7 +126,7 @@
             registerSocketStatusHandlers(socket);
 
             socket.on('operator_action_denied', function(data){
-                alert('Action "' + ((data && data.action) || '') + '" was denied: this server requires a valid API key for that action. Set it in Settings > Server Access.');
+                alert('Action "' + ((data && data.action) || '') + '" was denied: this server requires a valid API key for that action. Set it in Settings > Server access.');
             });
 
             socket.on('presence_update', function(data){
@@ -308,7 +138,7 @@
             socket.on('bearing_rejected', function(data){
                 var _reason = (data && data.reason) || '';
                 if (_reason === 'no_known_position'){
-                    alert('Bearing not recorded: enable "Share My Live Location" in Settings > My Chase Car first, so relative bearings know where to start from.');
+                    alert('Bearing not recorded: enable "Share my live location" in Settings > My chase car first, so relative bearings know where to start from.');
                 } else {
                     alert('Bearing not recorded' + (_reason ? (': ' + _reason) : '.'));
                 }
@@ -338,158 +168,7 @@
                 startSondeHubWebsockets();
             });
 
-            // Add handlers for various text fields.
-            // Use the jquery on-changed call for text entry fields,
-            // so they only fire after they lose focus.
-            $("#burstAlt").change(function(){
-                clientSettingsUpdate();
-            });
-            $("#descentRate").change(function(){
-                clientSettingsUpdate();
-            });
-            $("#predUpdateRate").change(function(){
-                clientSettingsUpdate();
-            });
-            $("#habitatUpdateRate").change(function(){
-                clientSettingsUpdate();
-            });
-            $("#habitatCall").change(function(){
-                clientSettingsUpdate();
-            });
-
-            // Handlers for range ring settings.
-            $("#ringQuantity").change(function(){
-                updateRangeRings();
-            });
-            $("#ringSpacing").change(function(){
-                updateRangeRings();
-            });
-            $("#ringWeight").change(function(){
-                updateRangeRings();
-            });
-            $("#ringColorSelect").change(function(){
-                updateRangeRings();
-            });
-            $("#ringCustomColor").change(function(){
-                updateRangeRings();
-            });
-
-            // Handlers for bearing settings
-            $("#bearingWeight").change(function(){
-                updateBearingSettings();
-            });
-            $("#bearingLength").change(function(){
-                updateBearingSettings();
-            });
-            $("#bearingConfidenceThreshold").change(function(){
-                updateBearingSettings();
-            });
-            $("#bearingMaximumAge").change(function(){
-                updateBearingSettings();
-            });
-            $("#bearingMinOpacity").change(function(){
-                updateBearingSettings();
-            });
-            $("#bearingMaxOpacity").change(function(){
-                updateBearingSettings();
-            });
-            $("#bearingColorSelect").change(function(){
-                updateBearingSettings();
-            });
-            $("#bearingCustomColor").change(function(){
-                updateBearingSettings();
-            });
-
-            // Changes to the telemetry source profile selection works a bit differently, as we 
-            // need to do a fair bit of work on the server when these occur. These have a dedicated
-            // socketio message.
-            $("#profileSelect").change(function(){
-                // On a profile selection change, emit a message to the client.
-                socket.emit('profile_change', this.value);
-
-                // Remove chase car if switching to a profile which does not have live position updates.
-                _profile = this.value;
-                reconfigureCarMarker(this.value);
-            });
-
-            var logEntries = [];
-            var logLevelFilter = ['debug', 'info', 'warn', 'error'];
-
-            function normalizeLogLevel(level) {
-                var normalized = (level || 'INFO').toString().toUpperCase();
-                if (normalized.indexOf('ERR') !== -1) return 'error';
-                if (normalized.indexOf('WARN') !== -1) return 'warn';
-                if (normalized.indexOf('DEBUG') !== -1) return 'debug';
-                return 'info';
-            }
-
-            function buildLogLine(entry) {
-                var level = entry.level || 'INFO';
-                var cls = 'log-level-info';
-                var normalized = normalizeLogLevel(level);
-                if (normalized === 'error') cls = 'log-level-error';
-                else if (normalized === 'warn') cls = 'log-level-warn';
-                else if (normalized === 'debug') cls = 'log-level-debug';
-                var text = (entry.timestamp || '') + ' [' + level + ']: ' + (entry.msg || '');
-                return $('<div>').addClass('log-line').addClass(cls).attr('data-log-level', normalized).text(text);
-            }
-
-            function isScrolledToBottom($body) {
-                var el = $body[0];
-                return el.scrollHeight - el.scrollTop - el.clientHeight < 24;
-            }
-
-            function renderLogEntries() {
-                var $body = $('#logPanelBody');
-                var stickToBottom = isScrolledToBottom($body);
-                $body.empty();
-                for (var i = 0; i < logEntries.length; i++) {
-                    var entry = logEntries[i];
-                    if (logLevelFilter.indexOf(normalizeLogLevel(entry.level)) === -1) {
-                        continue;
-                    }
-                    $body.append(buildLogLine(entry));
-                }
-                if (stickToBottom) {
-                    $body.scrollTop($body[0].scrollHeight);
-                }
-            }
-
-            window.renderLogEntries = renderLogEntries;
-
-            $(document).on('click', '#logLevelFilter .log-filter-btn', function(){
-                $(this).toggleClass('is-active');
-
-                var selected = [];
-                $('#logLevelFilter .log-filter-btn.is-active').each(function(){
-                    selected.push($(this).data('log-level'));
-                });
-
-                $('#logLevelFilter .log-filter-btn').each(function(){
-                    $(this).attr('aria-pressed', $(this).hasClass('is-active') ? 'true' : 'false');
-                });
-
-                logLevelFilter = selected;
-                renderLogEntries();
-            });
-
-            // Handle arrival of new log data — write into floating log panel.
-            socket.on('log_event', function(msg) {
-                var entry = {
-                    level: msg.level || 'INFO',
-                    timestamp: msg.timestamp || '',
-                    msg: msg.msg || ''
-                };
-                logEntries.push(entry);
-                if (logLevelFilter.indexOf(normalizeLogLevel(entry.level)) !== -1) {
-                    var $body = $('#logPanelBody');
-                    var stickToBottom = isScrolledToBottom($body);
-                    $body.append(buildLogLine(entry));
-                    if (stickToBottom) {
-                        $body.scrollTop($body[0].scrollHeight);
-                    }
-                }
-            });
+            socket.on('log_event', appendLogEntry);
 
             //
             // MAP SETUP (Cesium)
@@ -512,13 +191,6 @@
                 }, function(err){
                     console.log('Geolocation unavailable or denied:', err && err.message ? err.message : err);
                 }, {enableHighAccuracy:true, timeout:10000});
-            }
-
-            // Units for rings
-            var ringSpacingLabel = document.getElementById("ring_spacing");
-            if (ringSpacingLabel != null) {
-                if (chase_config['unitselection'] == "imperial") { ringSpacingLabel.innerHTML = "Ring Spacing (ft)";}
-                if (chase_config['unitselection'] == "metric")   { ringSpacingLabel.innerHTML = "Ring Spacing (m)";}
             }
 
             // Bring Cesium up as the map engine. (The saved 2D/3D camera angle
@@ -544,79 +216,9 @@
 
             // Measure button
             document.getElementById('measureDistanceButton').addEventListener('click', function(){
-                if (typeof window.toggleCesiumMeasureMode === 'function') {
-                    window.toggleCesiumMeasureMode();
-                    var panel = document.getElementById('cesiumMeasurePanel');
-                    if (panel) {
-                        panel.classList.add('is-open');
-                    }
-                }
+                window.toggleCesiumMeasureMode();
             });
 
-            // Scale control: approximate ground distance across ~100px near
-            // screen centre, in the user's chosen unit system.
-            // Largest "nice" 1/2/3/5-per-decade value <= maxVal - same rounding
-            // Leaflet's own L.control.scale uses, so the bar's length always
-            // lines up with a round, readable distance rather than an exact
-            // but awkward one (e.g. "3.6 km" for a 100px span).
-            function niceScaleValue(maxVal){
-                var pow10 = Math.pow(10, Math.floor(Math.log10(maxVal)));
-                var d = maxVal / pow10;
-                var step = (d >= 5) ? 5 : (d >= 3) ? 3 : (d >= 2) ? 2 : 1;
-                return step * pow10;
-            }
-
-            function updateMapScaleControl(){
-                var el = document.getElementById('mapScaleControl');
-                var bar = document.getElementById('mapScaleBar');
-                var label = document.getElementById('mapScaleLabel');
-                if (!el || !bar || !label) return;
-                var viewer = (typeof getCesiumViewer === 'function') ? getCesiumViewer() : null;
-                if (!viewer) { el.style.display = 'none'; return; }
-                try {
-                    var scene = viewer.scene;
-                    var canvas = scene.canvas;
-                    var cx = canvas.clientWidth / 2, cy = canvas.clientHeight / 2;
-                    var maxBarPx = 90;
-                    var left = scene.camera.pickEllipsoid(new Cesium.Cartesian2(cx - maxBarPx / 2, cy), scene.globe.ellipsoid);
-                    var right = scene.camera.pickEllipsoid(new Cesium.Cartesian2(cx + maxBarPx / 2, cy), scene.globe.ellipsoid);
-                    if (!left || !right) { el.style.display = 'none'; return; }
-                    var maxMeters = Cesium.Cartesian3.distance(left, right);
-                    if (!isFinite(maxMeters) || maxMeters <= 0) { el.style.display = 'none'; return; }
-
-                    var niceValue, niceMeters, barPx, unitLabel;
-                    if (chase_config && chase_config.unitselection === 'imperial') {
-                        var maxFeet = maxMeters * 3.28084;
-                        var maxMiles = maxFeet / 5280;
-                        if (maxMiles >= 1) {
-                            niceValue = niceScaleValue(maxMiles);
-                            barPx = maxBarPx * (niceValue / maxMiles);
-                            unitLabel = niceValue + ' mi';
-                        } else {
-                            niceValue = niceScaleValue(maxFeet);
-                            barPx = maxBarPx * (niceValue / maxFeet);
-                            unitLabel = niceValue + ' ft';
-                        }
-                    } else {
-                        var maxKm = maxMeters / 1000;
-                        if (maxKm >= 1) {
-                            niceValue = niceScaleValue(maxKm);
-                            barPx = maxBarPx * (niceValue / maxKm);
-                            unitLabel = niceValue + ' km';
-                        } else {
-                            niceValue = niceScaleValue(maxMeters);
-                            barPx = maxBarPx * (niceValue / maxMeters);
-                            unitLabel = niceValue + ' m';
-                        }
-                    }
-
-                    el.style.display = '';
-                    bar.style.width = Math.max(20, Math.round(barPx)) + 'px';
-                    label.textContent = unitLabel;
-                } catch (e) {
-                    el.style.display = 'none';
-                }
-            }
             setInterval(updateMapScaleControl, 1000);
 
             // Handler for when the user manually moves the map (drag,
@@ -624,7 +226,6 @@
             // cesium-map.js's ensureViewer(). This turns off the auto-follow
             // options.
             function mapMovedEvent(){
-                $('input:radio[name=autoFollow]').val(['none']);
                 if (balloon_currently_following !== 'none') {
                     balloon_currently_following = 'none';
                     if (typeof updateAprsFollowIndicators === 'function') {
@@ -638,18 +239,9 @@
             // if they ever end up overlapping another panel or control).
             try {
                 $('#cesiumMeasurePanel').draggable({ handle: '.cesium-measure-header', containment: 'window' });
-                // Only draggable on desktop - on narrow viewports the modal is a
-                // fixed-position bottom sheet (see the @media(max-width:640px)
-                // rule for .chase-routing-modal-card) and jQuery UI's inline
-                // top/left styles would fight that fixed layout.
-                if (window.innerWidth > 640) {
-                    $('.chase-routing-modal-card').draggable({ handle: '.recovery-modal-header', containment: 'window' });
-                }
             } catch (e) {
                 // jQuery UI may not be available; ignore.
             }
-
-            initTables();
 
             
             // Grab the recent archive of telemetry data to hydrate the map on load.
@@ -693,12 +285,7 @@
 
             // Predictor Functions
             socket.on('predictor_model_update', function(data){
-                if (typeof setPredictorModelDisplay === 'function') {
-                    setPredictorModelDisplay(data.model, data.time);
-                } else {
-                    $("#predictorModelValue").text(data.model || 'Disabled');
-                    $("#predictorModelTimeValue").text(data.time || '—');
-                }
+                setPredictorModelDisplay(data.model, data.time);
             });
         
             socket.on('predictor_update', function(data){
@@ -721,62 +308,23 @@
             });
 
 
-            $("#downloadModel").click(function(){
-                socket.emit('download_model', {data: 'plzkthx'});
-            });
-
             $("#clearPayloadData").click(function(){
-                if (typeof showDestructiveConfirmModal === 'function') {
-                    showDestructiveConfirmModal(
-                        'Clear Payload Data',
-                        'Really clear all Payload data?',
-                        'Clear',
-                        function() {
-                            socket.emit('payload_data_clear', {data: 'plzkthx'});
+                showDestructiveConfirmModal('Clear Payload Data', 'Really clear all Payload data?', 'Clear', function() {
+                    socket.emit('payload_data_clear', {data: 'plzkthx'});
 
-                            for (var _callsign in balloon_positions){
-                                if (!balloon_positions.hasOwnProperty(_callsign)) {
-                                    continue;
-                                }
-                                balloon_positions[_callsign].marker.remove();
-                                balloon_positions[_callsign].path.remove();
-                                balloon_positions[_callsign].pred_path.remove();
-                                balloon_positions[_callsign].abort_path.remove();
-                                if (balloon_positions[_callsign].abort_marker != null){
-                                    balloon_positions[_callsign].abort_marker.remove();
-                                }
-                                if (balloon_positions[_callsign].burst_marker != null){
-                                    balloon_positions[_callsign].burst_marker.remove();
-                                }
-                                if (balloon_positions[_callsign].pred_marker != null){
-                                    balloon_positions[_callsign].pred_marker.remove();
-                                }
-                            }
-                            balloon_positions = {};
-                            balloon_currently_following = "none";
-                            updateTelemetryTable();
-                            $('#time_to_landing').text("");
-                            $('#telemReadoutCard').hide();
-                        }
-                    );
-                }
+                    Object.keys(balloon_positions).forEach(hideBalloon);
+                    balloon_positions = {};
+                    balloon_currently_following = "none";
+                    syncAprsRowsFromBalloons();
+                    $('#telemReadoutCard').hide();
+                });
             });
 
             $("#clearCarData").click(function(){
-                if (typeof showDestructiveConfirmModal === 'function') {
-                    showDestructiveConfirmModal(
-                        'Clear Chase-Car Track',
-                        'Really clear all Chase Car data?',
-                        'Clear',
-                        function() {
-                            socket.emit('car_data_clear', {data: 'plzkthx'});
-                            if (typeof clearChaseCarOnCesium === 'function') {
-                                clearChaseCarOnCesium();
-                            }
-                            chase_car_position = {latest_data: [], heading:0, active: false, path: [], trackVisible: true};
-                        }
-                    );
-                }
+                showDestructiveConfirmModal('Clear Chase-Car Track', 'Really clear all Chase Car data?', 'Clear', function() {
+                    socket.emit('car_data_clear', {data: 'plzkthx'});
+                    clearChaseCar();
+                });
             });
 
             // Server Access: API key for servers configured with
@@ -847,11 +395,8 @@
                 // Clears the server-side record of my independently-shared
                 // location (a no-op if "Share My Location" isn't in use).
                 clearMyCarTrack();
-                if (chase_car_position && chase_car_position.active && my_device_position_active){
-                    if (typeof clearChaseCarOnCesium === 'function') {
-                        clearChaseCarOnCesium();
-                    }
-                    chase_car_position = {latest_data: [], heading:0, active: false, path: [], trackVisible: true};
+                if (chase_car_position.active && my_device_position_active){
+                    clearChaseCar();
                 }
             });
 
@@ -893,89 +438,13 @@
             });
 
 
-            // Data age update (once per second)
-            var age_update_rate = 1000;
             window.setInterval(function () {
-                // Update the data age displays.
-                payload_data_age += age_update_rate/1000.0;
-                car_data_age += age_update_rate/1000.0;
-                pred_data_age += age_update_rate/1000.0;
-
-                var trackedCallsigns = getTrackedPayloadCallsigns();
-                var nowMs = Date.now();
-
-                var payloadResult = renderAgeRows(
-                    'Payloads',
-                    trackedCallsigns,
-                    function(cs) {
-                        var entry = (typeof balloon_positions !== 'undefined' && balloon_positions) ? balloon_positions[cs] : null;
-                        if (!entry || !entry.age || entry.age <= 0) {
-                            return NaN;
-                        }
-                        return Math.floor((nowMs - entry.age) / 1000.0);
-                    },
-                    payload_bad_age,
-                    'No Data'
-                );
-                $("#payload_age").html(payloadResult.html);
-                $("#payload_age").removeClass().addClass(payloadResult.hasBad ? 'dataAgeBad' : 'dataAgeOK');
-
-                if(chase_car_position.latest_data.length == 0){
-                    $("#car_age").text("Car GPS: No Data.");
-                }else{
-                    $("#car_age").text("Car GPS: " + Math.floor(car_data_age) + "s");
-                    if (car_data_age > car_bad_age){
-                        $("#car_age").removeClass();
-                        $("#car_age").addClass('dataAgeBad');
-                    }else{
-                        $("#car_age").removeClass();
-                        $("#car_age").addClass('dataAgeOK');
-                    }
-                }
-
-                if (chase_config['pred_enabled']==false){
-                    $("#pred_age").text("Predictions: No Data.");
-                }else{
-                    if (trackedCallsigns.length === 0) {
-                        $("#pred_age").text("Predictions: No Payloads.");
-                        $("#pred_age").removeClass().addClass('dataAgeOK');
-                    } else {
-                        var predBadAge = Math.max(parseInt(chase_config.pred_update_rate || 15, 10) * 2, 30);
-                        var predResult = renderAgeRows(
-                            'Predictions',
-                            trackedCallsigns,
-                            function(cs) {
-                                var entry = (typeof balloon_positions !== 'undefined' && balloon_positions) ? balloon_positions[cs] : null;
-                                if (!entry || !entry.pred_age || entry.pred_age <= 0) {
-                                    return NaN;
-                                }
-                                return Math.floor((nowMs - entry.pred_age) / 1000.0);
-                            },
-                            predBadAge,
-                            'No Prediction'
-                        );
-                        $("#pred_age").html(predResult.html);
-                        $("#pred_age").removeClass().addClass(predResult.hasBad ? 'dataAgeBad' : 'dataAgeOK');
-                    }
-                }
-
+                updateTelemReadoutAge();
                 updateTimeSeqClock();
-            }, age_update_rate);
+            }, 1000);
 
             // Start connection to Sondehub Websockets.
             startSondeHubWebsockets();
-
-            // Sadly we can't request location information unless chasemapper is served up via HTTPS
-            // which is a bit difficult to make happen.
-            // window.setInterval(function(){
-            //     if(document.getElementById('useDevicePosition').checked){
-            //         if(navigator.geolocation){
-            //             car_bad_age = 20.0;
-            //             navigator.geolocation.getCurrentPosition(devicePositionCallback,devicePositionError,{enableHighAccuracy:true});
-            //         }
-            //     }
-            // }, 5000);
-
 
             window.setInterval(function(){
                 if(Object.keys(bearing_store).length > 0){
@@ -997,86 +466,50 @@
     </script>
 </head>
 
-<body>
+<!-- Dark is the default theme; app_shell.js applies a saved light one. -->
+<body class="dark-theme">
 
-<!-- #map itself is unused (no map library attaches to it - Cesium renders
-     into #cesiumMap below) but kept as a layout placeholder since a lot of
-     existing CSS still targets its #map/.map selectors for sizing. -->
+<!-- Unused by Cesium; settings.js and cesium-map.js still mark the view state on it. -->
 <div id="map" class="map" data-test="map"></div>
 
 <!-- Cesium 3D viewer container (hidden until enabled) -->
 <div id="cesiumMap" aria-hidden="true"></div>
 
-<!-- Map corner controls - plain DOM overlays (not tied to any map library).
-     Positioned via .map-corner/.map-corner-* in chasemapper.css, replacing
-     the old Leaflet control-corner system. -->
-<div id="mapCornerControls" class="map-corner-controls">
-    <div class="map-corner map-corner-bottom-left">
-        <div class="map-corner-widget" id="speed_display">
-            <div class="dataAgeHeader" id="chase_car_speed_header"></div>
-            <div id="chase_car_speed" class="chaseCarSpeed"></div>
-        </div>
-        <div class="map-corner-widget" id="heading_display">
-            <div class="dataAgeHeader" id="chase_car_heading_header"></div>
-            <div id="chase_car_heading" class="chaseCarSpeed"></div>
-        </div>
-        <div class="map-corner-widget" id="ttl_display">
-            <div id="time_to_landing" class="timeToLanding"></div>
-        </div>
+<!-- Map controls and notices: plain DOM over the Cesium canvas, styled in
+     app_shell.css. -->
+<div id="mapNotices" class="map-corner map-corner-top-center">
+    <div id="connectionNotice" class="map-chip map-chip--alert" role="status" hidden></div>
+    <div id="timeseq_notice" class="map-chip map-chip--readout"></div>
+    <div id="log_time" class="map-chip map-chip--readout"></div>
+</div>
+<div class="map-corner map-corner-bottom-right">
+    <div id="bearing_plot" class="map-chip"></div>
+</div>
+<div class="map-corner map-corner-top-right">
+    <button type="button" id="measureDistanceButton" class="map-icon-btn" aria-label="Measure distance" aria-pressed="false" title="Measure distance">{{ icon('measure', 20) }}</button>
+    <div class="map-icon-btn-group">
+        <button type="button" id="mapZoomInBtn" class="map-icon-btn" aria-label="Zoom in" title="Zoom in">{{ icon('plus', 20) }}</button>
+        <button type="button" id="mapZoomOutBtn" class="map-icon-btn" aria-label="Zoom out" title="Zoom out">{{ icon('minus', 20) }}</button>
     </div>
-    <div class="map-corner map-corner-bottom-center">
-        <div class="map-corner-widget" id="timeseq_display">
-            <div id="timeseq_notice" class="timeToLanding"></div>
-        </div>
-        <div class="map-corner-widget" id="log_time_control">
-            <div id="log_time" class="chaseCarSpeed"></div>
-        </div>
-    </div>
-    <div class="map-corner map-corner-bottom-right">
-        <div class="map-corner-widget" id="bearing_plot_control">
-            <div id="bearing_plot"></div>
-        </div>
-    </div>
-    <div class="map-corner map-corner-top-right">
-        <button type="button" id="measureDistanceButton" class="map-icon-btn" aria-label="Measure distance" title="Measure distance">
-            {{ icon('measure', 20) }}
-        </button>
-        <div class="map-icon-btn-group">
-            <button type="button" id="mapZoomInBtn" class="map-icon-btn" aria-label="Zoom in">{{ icon('plus', 18) }}</button>
-            <button type="button" id="mapZoomOutBtn" class="map-icon-btn" aria-label="Zoom out">{{ icon('minus', 18) }}</button>
-        </div>
-        <div id="mapScaleControl" class="map-scale-control" style="display:none;">
-            <div id="mapScaleBar" class="map-scale-bar"></div>
-            <div id="mapScaleLabel" class="map-scale-label mono"></div>
-        </div>
+    <div id="mapScaleControl" class="map-chip map-scale-control" style="display:none;">
+        <div id="mapScaleBar" class="map-scale-bar"></div>
+        <div id="mapScaleLabel" class="mono"></div>
     </div>
 </div>
 
-<!-- Cesium loader overlay shown while Cesium initializes -->
-<div id="cesiumLoader" style="display:none; position:fixed; inset:0; z-index:10000; pointer-events:none;">
-    <div style="position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); pointer-events:auto;">
-        <div class="cesium-loader" style="background:rgba(0,0,0,0.6); color:#fff; padding:12px 18px; border-radius:8px; font-family:Segoe UI, Arial, sans-serif;">Initializing 3D map…</div>
+<div id="cesiumMeasurePanel" class="map-card cesium-measure-panel" role="region" aria-label="Distance measurement" aria-hidden="true">
+    <div class="cesium-measure-header">
+        <div id="cesiumMeasureDistance" class="cesium-measure-distance mono">0 m</div>
+        <button type="button" class="icon-btn" id="cesiumMeasureCloseBtn" aria-label="Close measurement">{{ icon('close', 16) }}</button>
+    </div>
+    <div id="cesiumMeasureStatus" class="cesium-measure-status" role="status"></div>
+    <div class="cesium-measure-footer">
+        <button type="button" class="btn" id="cesiumMeasureClearBtn">Clear</button>
+        <button type="button" class="btn btn-primary" id="cesiumMeasureToggleBtn">Finish</button>
     </div>
 </div>
 
-<div id="cesiumMeasurePanel" class="cesium-measure-panel" aria-hidden="true">
-    <div class="cesium-measure-card">
-        <div class="cesium-measure-header">
-            <div class="cesium-measure-title">Distance Measure</div>
-            <button type="button" class="cesium-measure-close" id="cesiumMeasureCloseBtn" aria-label="Close measurement">{{ icon('close', 16) }}</button>
-        </div>
-        <div class="cesium-measure-body">
-            <div class="cesium-measure-row"><span>Points</span><span id="cesiumMeasureCount">0</span></div>
-            <div class="cesium-measure-row"><span>Distance</span><span id="cesiumMeasureDistance">0 m</span></div>
-            <div id="cesiumMeasureStatus" class="cesium-measure-status">Click points on the map. Double-click to finish.</div>
-        </div>
-        <div class="cesium-measure-footer">
-            <button type="button" class="btn btn-sm btn-primary" id="cesiumMeasureToggleBtn">Finish</button>
-            <button type="button" class="btn btn-sm btn-secondary" id="cesiumMeasureClearBtn">Clear</button>
-        </div>
-    </div>
-</div>
-
+{% set destinations = [('track', 'Track'), ('route', 'Route'), ('aprs', 'APRS'), ('log', 'Log'), ('settings', 'Settings')] %}
 <!-- Top navigation bar (Flight Deck) -->
 <div id="topbar" class="topbar-shell">
     <div class="topbar-brand">
@@ -1086,912 +519,263 @@
             <div class="topbar-subtitle">Project Horus Chase Mapper</div>
         </div>
     </div>
-    <div class="btn-group topbar-action-group" role="group" aria-label="Topbar actions">
-        <button class="topbar-action-btn nav-pill" id="topbarTrackBtn" data-target="track" type="button" title="Track">
-            <span class="nav-pill-icon" aria-hidden="true">{{ icon('track', 18) }}</span>
-            <span class="nav-pill-label">Track</span>
+    <nav class="topbar-action-group" aria-label="Primary">
+        {% for target, label in destinations %}
+        <button class="topbar-action-btn nav-pill" id="topbar{{ target|title }}Btn" data-target="{{ target }}" type="button" title="{{ label }}">
+            {{ icon(target, 18) }}
+            <span>{{ label }}</span>
         </button>
-        <button class="topbar-action-btn nav-pill" id="topbarRouteBtn" data-target="route" type="button" title="Route">
-            <span class="nav-pill-icon" aria-hidden="true">{{ icon('route', 18) }}</span>
-            <span class="nav-pill-label">Route</span>
-        </button>
-        <button class="topbar-action-btn nav-pill" id="topbarAprsBtn" data-target="aprs" type="button" title="APRS">
-            <span class="nav-pill-icon" aria-hidden="true">{{ icon('aprs', 18) }}</span>
-            <span class="nav-pill-label">APRS</span>
-        </button>
-        <button class="topbar-action-btn nav-pill" id="topbarLogBtn" data-target="log" type="button" title="Log">
-            <span class="nav-pill-icon" aria-hidden="true">{{ icon('log', 18) }}</span>
-            <span class="nav-pill-label">Log</span>
-        </button>
-        <button class="topbar-action-btn nav-pill" id="topbarSettingsBtn" data-target="settings" type="button" title="Settings">
-            <span class="nav-pill-icon" aria-hidden="true">{{ icon('settings', 18) }}</span>
-            <span class="nav-pill-label">Settings</span>
-        </button>
-    </div>
-    <div class="d-flex align-items-center topbar-status topbar-status-right">
-        <span id="aprsStatusDot" class="aprs-status-dot aprs-status-connecting" title="APRS status: connecting"></span>
-        <span id="serverStatusLabel" class="topbar-status-label server-status-connecting" title="Connection to the chasemapper server">CONNECTING</span>
-        <span class="topbar-status-sep">&middot;</span>
-        <span id="chaserCountLabel" class="topbar-status-label mono" title="Chasers currently connected to this server">&mdash;</span>
+        {% endfor %}
+    </nav>
+    <div class="topbar-status">
+        <span class="topbar-aprs-status">
+            <span id="aprsStatusDot" class="aprs-status-dot aprs-status-connecting" title="APRS status: connecting"></span>APRS
+        </span>
+        <span id="chaserCountLabel" class="topbar-chaser-count" title="Chasers currently connected to this server"></span>
+        <span id="serverStatusLabel" class="topbar-status-label server-status-connecting" title="Connection to the chasemapper server">Connecting</span>
     </div>
 </div>
 
 <!-- Mobile bottom tab bar -->
-<div id="mobileTabBar" class="mobile-tab-bar" role="navigation" aria-label="Primary">
-    <button class="mobile-tab-btn nav-pill" data-target="track" type="button">
-        {{ icon('track', 22) }}
-        <span>Track</span>
+<nav id="mobileTabBar" class="mobile-tab-bar" aria-label="Primary">
+    {% for target, label in destinations %}
+    <button class="mobile-tab-btn nav-pill" data-target="{{ target }}" type="button">
+        {{ icon(target, 22) }}
+        <span>{{ label }}</span>
     </button>
-    <button class="mobile-tab-btn nav-pill" data-target="route" type="button">
-        {{ icon('route', 22) }}
-        <span>Route</span>
-    </button>
-    <button class="mobile-tab-btn nav-pill" data-target="aprs" type="button">
-        {{ icon('aprs', 22) }}
-        <span>APRS</span>
-    </button>
-    <button class="mobile-tab-btn nav-pill" data-target="log" type="button">
-        {{ icon('log', 22) }}
-        <span>Log</span>
-    </button>
-    <button class="mobile-tab-btn nav-pill" data-target="settings" type="button">
-        {{ icon('settings', 22) }}
-        <span>Settings</span>
-    </button>
-</div>
+    {% endfor %}
+</nav>
 
-<!-- Telemetry readout card: currently-tracked payload summary -->
-<div id="telemReadoutCard" class="telem-readout-card" style="display:none;">
+<!-- Telemetry readout card: currently-tracked payload summary. Filled in by
+     updateTelemReadoutCard() in balloon.js. -->
+<div id="telemReadoutCard" class="map-card telem-readout-card" style="display:none;">
     <div class="telem-readout-header">
-        <span id="telemReadoutCallsign" class="telem-readout-callsign">&mdash;</span>
-        <span id="telemReadoutAlt" class="telem-readout-alt mono">&mdash;</span>
+        <span id="telemReadoutCallsign" class="telem-readout-callsign mono"></span>
+        <span id="telemReadoutAge" class="telem-readout-age"></span>
+        <span id="telemReadoutAlt" class="telem-readout-value mono" title="Altitude"></span>
     </div>
     <div class="telem-readout-stats">
-        <div class="telem-readout-stat">
-            <div class="telem-readout-label">DIST</div>
+        <div>
+            <div class="telem-readout-label">Distance</div>
             <div id="telemReadoutDist" class="telem-readout-value mono">&mdash;</div>
         </div>
-        <div class="telem-readout-stat">
-            <div class="telem-readout-label">ETA</div>
-            <div id="telemReadoutEta" class="telem-readout-value mono telem-readout-value--accent">&mdash;</div>
+        <div>
+            <div class="telem-readout-label">Lands in</div>
+            <div id="telemReadoutEta" class="telem-readout-value mono">&mdash;</div>
         </div>
-        <div class="telem-readout-stat">
-            <div id="telemReadoutRateLabel" class="telem-readout-label">V/S</div>
+        <div>
+            <div id="telemReadoutRateLabel" class="telem-readout-label">Vertical</div>
             <div id="telemReadoutDescent" class="telem-readout-value mono">&mdash;</div>
         </div>
     </div>
 </div>
 
-<!-- Routing-active stop pill: compact "Routing active" indicator + Stop
-     button shown near the map while a chase is in progress and the full
-     Route panel is closed. Rendered by renderRoutingActivePill() in
-     chase_routing.js. -->
-<div id="routingActivePill" class="routing-active-pill" style="display:none;"></div>
+<!-- Shown while a chase is running and the Route panel is closed. Rendered, like
+     the Route panel below, by route_panel.js. -->
+<div id="routingActivePill" class="map-card routing-active-pill" hidden></div>
 
-<!-- DOA Bearing Panel: kept as a plain fixed-position element in the body
-     (not inside a Leaflet control corner) so position:fixed positions it
-     relative to the viewport, not to whatever containing block the Leaflet
-     control-corner wrapper establishes. renderDoaPanel() in bearings.js owns
-     its content. -->
-<div id="doaBearingPanel" class="doa-panel"></div>
+<!-- DOA bearings card: rendered by renderDoaPanel() in bearings.js. -->
+<div id="doaBearingPanel" class="map-card doa-panel"></div>
 
-<div id="menuDock" class="menu-dock">
-    <!-- Route panel: full turn-by-turn itinerary, shown while actively
-         routing. Fully rendered by renderRoutePanel() in chase_routing.js. -->
-    <div id="routePanel" class="route-panel"></div>
+<div id="menuDock">
+    <section id="routePanel" class="route-panel" aria-label="Route"></section>
+    <!-- Route summary while the Route panel is collapsed. -->
+    <div id="routePanelFooter" class="route-card route-panel-floating-footer" hidden></div>
 
-    <!-- Collapsed-state footer bar: a plain body-level sibling (not nested
-         inside #routePanel) so its position:fixed positions relative to the
-         viewport, not to #routePanel's own box - an element with
-         backdrop-filter (like #routePanel) establishes a containing block
-         for position:fixed descendants, same reasoning as #doaBearingPanel
-         being pulled out of its old Leaflet control. -->
-    <div id="routePanelFooter" class="route-panel-floating-footer" style="display:none;"></div>
-
-    <!-- Floating log panel -->
-    <div id="logPanel" class="log-panel">
+    <!-- Log panel: rendered by log_panel.js -->
+    <section id="logPanel" class="log-panel" aria-labelledby="logPanelTitle">
         <div class="log-panel-header">
-            <span class="log-panel-title">Log Messages</span>
-                <div id="logLevelFilter" class="log-filter-group" role="group" aria-label="Filter log messages by level">
-                    <button type="button" class="btn btn-sm log-filter-btn is-active" data-log-level="debug" aria-pressed="true">Debug</button>
-                    <button type="button" class="btn btn-sm log-filter-btn is-active" data-log-level="info" aria-pressed="true">Info</button>
-                    <button type="button" class="btn btn-sm log-filter-btn is-active" data-log-level="warn" aria-pressed="true">Warn</button>
-                    <button type="button" class="btn btn-sm log-filter-btn is-active" data-log-level="error" aria-pressed="true">Error</button>
-                </div>
-        </div>
-        <div id="logPanelBody" class="log-panel-body"></div>
-    </div>
-
-    <!-- Settings modal/panel -->
-    <div id="settingsPanel" class="settings-panel">
-        <div class="settings-panel-content">
-            <div class="settings-body">
-                <!-- APRS quick view (shown when APRS button selected) -->
-                <div id="aprsSection" style="display:none;">
-                    <div class="form-group input-group">
-                        <input id="aprsCallInput" class="form-control" data-test="aprs-input" placeholder="CALLSIGN or CALL-SSID" aria-label="APRS callsign">
-                        <button id="aprsAddBtn" type="button" class="btn btn-primary" data-test="aprs-add-btn" title="Add callsign">{{ icon('plus', 16) }}</button>
-                    </div>
-                    <ul id="aprsList" class="list-group" data-test="aprs-list"></ul>
-                </div>
-
-                <!-- Full Settings (opened from Settings button) -->
-                <div id="otherSection" style="display:none;">
-                    <div class="settings-grid">
-                        <section class="settings-group">
-                            <h4>Appearance</h4>
-                            <div class="settings-group-body">
-                                <div class="form-group settings-inline-row">
-                                    <label for="themeSelect">Theme</label>
-                                    <div id="themeSelect" class="button-select-group button-select-group-compact" role="group" aria-label="Theme selection">
-                                        <button type="button" class="btn btn-sm button-select-btn is-active" data-value="dark" title="Dark theme">Dark</button>
-                                        <button type="button" class="btn btn-sm button-select-btn" data-value="light" title="Light theme">Light</button>
-                                    </div>
-                                </div>
-                                <div class="form-group settings-inline-row">
-                                    <label for="unitSelection">Display Units</label>
-                                    <div id="unitSelection" class="button-select-group button-select-group-compact" role="group" aria-label="Display units selection">
-                                        <button type="button" class="btn btn-sm button-select-btn is-active" data-value="metric" title="Metric units">Metric</button>
-                                        <button type="button" class="btn btn-sm button-select-btn" data-value="imperial" title="Imperial units">Imperial</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-                        <section class="settings-group">
-                            <h4>Mapping</h4>
-                            <div class="settings-group-body">
-                                <div class="form-group settings-inline-row">
-                                    <label for="cesiumMapModeSelect">3D Map Mode</label>
-                                    <select id="cesiumMapModeSelect" class="form-control map-provider-select" aria-label="3D map mode selector"></select>
-                                </div>
-                                <div class="form-group settings-inline-row">
-                                    <label for="cameraAngleGroup">Camera Angle</label>
-                                    <div id="cameraAngleGroup" class="button-select-group button-select-group-compact" role="group" aria-label="Camera angle selection">
-                                        <button type="button" class="btn btn-sm button-select-btn" data-value="2d" title="Top-down view">2D</button>
-                                        <button type="button" class="btn btn-sm button-select-btn is-active" data-value="3d" title="Tilted view">3D</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-                        <section class="settings-group settings-group--full">
-                            <h4>Tracking</h4>
-                            <div class="settings-group-body">
-                                <div class="form-group">
-                                    <div class="settings-inline-row">
-                                        <label for="timezoneSelection">APRS Timezone</label>
-                                        <input id="timezoneSelection" class="form-control settings-inline-input" list="timezoneOptions" placeholder="local or America/New_York" aria-label="APRS timezone">
-                                    </div>
-                                    <small class="text-muted">Use <code>local</code> or any IANA timezone name.</small>
-                                </div>
-                                <div class="form-group settings-inline-row predictor-model-row">
-                                    <label for="predictorModelValue">Predictor Model</label>
-                                    <div class="predictor-model-value-stack">
-                                        <div id="predictorModelValue" class="predictorModelValue">Disabled</div>
-                                        <div id="predictorModelTimeValue" class="predictorModelTimeValue">—</div>
-                                    </div>
-                                </div>
-                                <div class="form-group recovery-input-row settings-number-row">
-                                    <label for="predUpdateRate">Prediction Update Interval</label>
-                                    <div class="input-right">
-                                        <input id="predUpdateRate" type="number" class="form-control" value="15" min="5">
-                                        <span class="recovery-input-units" aria-hidden="true">s</span>
-                                    </div>
-                                </div>
-                                <div class="form-group recovery-input-row settings-number-row">
-                                    <label for="aprsPollInterval">APRS Poll Interval</label>
-                                    <div class="input-right">
-                                        <input id="aprsPollInterval" type="number" class="form-control" value="30" min="5">
-                                        <span class="recovery-input-units" aria-hidden="true">s</span>
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-                        <section class="settings-group settings-group--full">
-                            <h4>Predictor Details</h4>
-                            <div class="settings-group-body">
-                                <div class="form-group settings-inline-row">
-                                    <label for="predAscentRateValue">Ascent Rate</label>
-                                    <div id="predAscentRateValue" class="predictor-detail-value">—</div>
-                                </div>
-                                <div class="form-group settings-inline-row">
-                                    <label for="predDescentRateValue">Descent Rate</label>
-                                    <div id="predDescentRateValue" class="predictor-detail-value">—</div>
-                                </div>
-                                <div class="form-group settings-inline-row">
-                                    <label for="predBurstAltitudeValue">Burst Altitude</label>
-                                    <div id="predBurstAltitudeValue" class="predictor-detail-value">—</div>
-                                </div>
-                                <div class="form-group settings-inline-row">
-                                    <label for="predLaunchPositionValue">Launch Position</label>
-                                    <div id="predLaunchPositionValue" class="predictor-detail-value">—</div>
-                                </div>
-                                <div class="form-group settings-inline-row">
-                                    <label for="predLaunchTimeValue">Launch Time</label>
-                                    <div id="predLaunchTimeValue" class="predictor-detail-value">—</div>
-                                </div>
-                                <div class="form-group">
-                                    <label>Wind Profile</label>
-                                    <div id="windProfileUnavailable" class="text-muted wind-profile-unavailable">Not available (requires offline/GFS predictor mode).</div>
-                                    <table id="windProfileTable" class="wind-profile-table" style="display:none;">
-                                        <thead>
-                                            <tr>
-                                                <th>Altitude</th>
-                                                <th>Speed</th>
-                                                <th>Direction</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody id="windProfileTableBody"></tbody>
-                                    </table>
-                                </div>
-                            </div>
-                        </section>
-                        <section class="settings-group settings-group--full">
-                            <h4>Current Location</h4>
-                            <div class="settings-group-body">
-                                <div class="form-group">
-                                    <div class="d-flex align-items-center" style="gap:8px;flex-wrap:wrap;">
-                                        <div id="currentLocationDisplay">Unknown</div>
-                                        <button id="useCurrentLocation" type="button" class="btn btn-sm btn-current-location">Use current location</button>
-                                    </div>
-                                    <div class="d-flex align-items-center" style="gap:8px;margin-top:8px;flex-wrap:wrap;">
-                                        <input id="currentLat" class="form-control" placeholder="Latitude" style="width:120px;" />
-                                        <input id="currentLon" class="form-control" placeholder="Longitude" style="width:120px;" />
-                                        <button id="applyLocation" type="button" class="btn btn-sm btn-primary">Apply</button>
-                                    </div>
-                                </div>
-                            </div>
-                        </section>
-                        <section class="settings-group settings-group--full">
-                            <h4>My Chase Car</h4>
-                            <div class="settings-group-body">
-                                <div class="form-group settings-inline-row">
-                                    <label for="myCarName">My Callsign / Name</label>
-                                    <input id="myCarName" class="form-control settings-inline-input" placeholder="e.g. VK5QI" maxlength="40">
-                                </div>
-                                <div class="form-group settings-inline-row">
-                                    <label for="shareMyLocation">Share My Live Location</label>
-                                    <input id="shareMyLocation" type="checkbox">
-                                </div>
-                                <small class="text-muted">Reports this browser's own GPS position to the server as an independent chase car, visible to everyone connected. Requires the page to be served over HTTPS (or accessed via localhost).</small>
-                                <div class="form-group settings-inline-row">
-                                    <label for="showLiveChasers">Show Other Connected Chasers</label>
-                                    <input id="showLiveChasers" type="checkbox" checked>
-                                </div>
-                                <div class="paramRow">
-                                    <button type="button" class="btn btn-secondary" id="clearMyCarTrack" data-test="clear-my-car">Clear My Track</button>
-                                </div>
-                                <div class="form-group" style="margin-top:10px;">
-                                    <label style="margin-bottom:4px;display:block;">Chasers Online</label>
-                                    <ul id="chaserRoster" class="chaser-roster-list"></ul>
-                                </div>
-                            </div>
-                        </section>
-                        <section class="settings-group settings-group--full">
-                            <h4>Server Access</h4>
-                            <div class="settings-group-body">
-                                <div class="form-group settings-inline-row settings-inline-wrap">
-                                    <label for="serverApiKey">API Key</label>
-                                    <input id="serverApiKey" type="password" class="form-control settings-inline-input" placeholder="Only needed for internet-exposed servers" autocomplete="off">
-                                </div>
-                                <small class="text-muted">If this server was started with an API key, enter it here to connect and to allow clearing shared payload/car data. Saved locally in this browser only; reloads the page after saving.</small>
-                            </div>
-                        </section>
-                        <section class="settings-group settings-group--full">
-                            <h4>Other</h4>
-                            <div class="settings-group-body">
-                                <div class="paramRow">
-                                    <button type="button" class="btn btn-secondary" id="clearPayloadData" data-test="clear-payload">Clear Payload Data</button>
-                                    <button type="button" class="btn btn-secondary" id="clearCarData" data-test="clear-car">Clear Chase-Car Track</button>
-                                </div>
-                            </div>
-                        </section>
-                    </div>
-                </div>
-
-                <!-- When panel first opens default to otherSection (settings) -->
-                <script>
-                    // Ensure the sections are hidden by default; JS will show the right one when opened.
-                    $('#aprsSection').hide();
-                    $('#otherSection').hide();
-                </script>
+            <h2 id="logPanelTitle" class="log-panel-title">Log messages</h2>
+            <div id="logLevelFilter" class="log-filter-group" role="group" aria-label="Filter log messages by level">
+                <button type="button" class="log-filter-btn" data-log-level="debug" aria-pressed="true">Debug</button>
+                <button type="button" class="log-filter-btn" data-log-level="info" aria-pressed="true">Info</button>
+                <button type="button" class="log-filter-btn" data-log-level="warn" aria-pressed="true">Warn</button>
+                <button type="button" class="log-filter-btn" data-log-level="error" aria-pressed="true">Error</button>
             </div>
+        </div>
+        <div id="logPanelBody" class="log-panel-body" tabindex="0" aria-label="Log messages"></div>
+        <p id="logPanelEmpty" class="panel-empty">No log messages yet.</p>
+        <button type="button" id="logJumpLatest" class="log-jump-latest" hidden>{{ icon('chevronDown', 16) }}Latest</button>
+    </section>
+
+    <!-- APRS list and Settings share this panel; app_shell.js shows one section at a time. -->
+    <div id="settingsPanel" class="settings-panel">
+        <section id="aprsSection" class="settings-body" aria-label="APRS callsigns" style="display:none;">
+            <div class="aprs-add-row">
+                <input id="aprsCallInput" class="form-control" data-test="aprs-input" placeholder="Callsign or callsign-SSID" aria-label="APRS callsign" autocomplete="off" autocapitalize="characters" spellcheck="false">
+                <button id="aprsAddBtn" type="button" class="btn btn-primary" data-test="aprs-add-btn" title="Add callsign" aria-label="Add callsign">{{ icon('plus', 18) }}</button>
+            </div>
+            <ul id="aprsList" class="aprs-list" data-test="aprs-list"></ul>
+            <p class="panel-empty">No callsigns yet. Add one above to track it over APRS.</p>
+        </section>
+
+        <div id="otherSection" class="settings-body" style="display:none;">
+            <section class="settings-group">
+                <h4>Appearance</h4>
+                <div class="settings-row">
+                    <span class="settings-label">Theme</span>
+                    <div id="themeSelect" class="button-select-group" role="group" aria-label="Theme">
+                        <button type="button" class="button-select-btn is-active" data-value="dark" title="Dark theme">Dark</button>
+                        <button type="button" class="button-select-btn" data-value="light" title="Light theme">Light</button>
+                    </div>
+                </div>
+                <div class="settings-row">
+                    <span class="settings-label">Display units</span>
+                    <div id="unitSelection" class="button-select-group" role="group" aria-label="Display units">
+                        <button type="button" class="button-select-btn is-active" data-value="metric" title="Metric units">Metric</button>
+                        <button type="button" class="button-select-btn" data-value="imperial" title="Imperial units">Imperial</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-group">
+                <h4>Mapping</h4>
+                <div class="settings-row">
+                    <label class="settings-label" for="cesiumMapModeSelect">3D map mode</label>
+                    <select id="cesiumMapModeSelect" class="form-control"></select>
+                </div>
+                <div class="settings-row">
+                    <span class="settings-label">Camera angle</span>
+                    <div id="cameraAngleGroup" class="button-select-group" role="group" aria-label="Camera angle">
+                        <button type="button" class="button-select-btn" data-value="2d" title="Top-down view">2D</button>
+                        <button type="button" class="button-select-btn is-active" data-value="3d" title="Tilted view">3D</button>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-group">
+                <h4>Tracking</h4>
+                <div class="settings-row">
+                    <label class="settings-label" for="timezoneSelection">APRS timezone</label>
+                    <input id="timezoneSelection" class="form-control" list="timezoneOptions" placeholder="America/New_York" aria-describedby="timezoneHelp">
+                </div>
+                <p id="timezoneHelp" class="settings-help">Use <code>local</code> or any IANA timezone name.</p>
+                <div class="settings-row">
+                    <span class="settings-label">Predictor model</span>
+                    <div class="settings-value">
+                        <div id="predictorModelValue">Disabled</div>
+                        <div id="predictorModelTimeValue" class="settings-value-note"></div>
+                    </div>
+                </div>
+                <div class="settings-row recovery-input-row">
+                    <label class="settings-label" for="predUpdateRate">Prediction update interval</label>
+                    <div class="settings-number">
+                        <input id="predUpdateRate" type="number" class="form-control" value="15" min="5">
+                        <span class="recovery-input-units">s</span>
+                    </div>
+                </div>
+                <div class="settings-row recovery-input-row">
+                    <label class="settings-label" for="aprsPollInterval">APRS poll interval</label>
+                    <div class="settings-number">
+                        <input id="aprsPollInterval" type="number" class="form-control" value="30" min="5">
+                        <span class="recovery-input-units">s</span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="settings-group">
+                <h4>Predictor details</h4>
+                <div class="settings-row">
+                    <span class="settings-label">Ascent rate</span>
+                    <div id="predAscentRateValue" class="settings-value mono">—</div>
+                </div>
+                <div class="settings-row">
+                    <span class="settings-label">Descent rate</span>
+                    <div id="predDescentRateValue" class="settings-value mono">—</div>
+                </div>
+                <div class="settings-row">
+                    <span class="settings-label">Burst altitude</span>
+                    <div id="predBurstAltitudeValue" class="settings-value mono">—</div>
+                </div>
+                <div class="settings-row">
+                    <span class="settings-label">Launch position</span>
+                    <div id="predLaunchPositionValue" class="settings-value mono">—</div>
+                </div>
+                <div class="settings-row">
+                    <span class="settings-label">Launch time</span>
+                    <div id="predLaunchTimeValue" class="settings-value mono">—</div>
+                </div>
+                <div class="settings-row">
+                    <span class="settings-label">Wind profile</span>
+                </div>
+                <p id="windProfileUnavailable" class="settings-help">Not available (requires offline/GFS predictor mode).</p>
+                <table id="windProfileTable" class="wind-profile-table" style="display:none;">
+                    <thead>
+                        <tr>
+                            <th>Altitude</th>
+                            <th>Speed</th>
+                            <th>Direction</th>
+                        </tr>
+                    </thead>
+                    <tbody id="windProfileTableBody"></tbody>
+                </table>
+            </section>
+
+            <section class="settings-group">
+                <h4>Current location</h4>
+                <div class="settings-row">
+                    <span class="settings-label">Position</span>
+                    <div id="currentLocationDisplay" class="settings-value mono">Unknown</div>
+                </div>
+                <div class="settings-row">
+                    <input id="currentLat" class="form-control mono" placeholder="Latitude" aria-label="Latitude">
+                    <input id="currentLon" class="form-control mono" placeholder="Longitude" aria-label="Longitude">
+                    <button id="applyLocation" type="button" class="btn btn-secondary">Apply</button>
+                </div>
+                <div class="settings-row">
+                    <button id="useCurrentLocation" type="button" class="btn btn-secondary">Use current location</button>
+                </div>
+            </section>
+
+            <section class="settings-group">
+                <h4>My chase car</h4>
+                <div class="settings-row">
+                    <label class="settings-label" for="myCarName">My callsign or name</label>
+                    <input id="myCarName" class="form-control" placeholder="e.g. VK5QI" maxlength="40">
+                </div>
+                <label class="settings-row">
+                    <span class="settings-label">Share my live location</span>
+                    <input id="shareMyLocation" type="checkbox" aria-describedby="shareMyLocationHelp">
+                </label>
+                <p id="shareMyLocationHelp" class="settings-help">Reports this browser's own GPS position to the server as an independent chase car, visible to everyone connected. Requires the page to be served over HTTPS (or accessed via localhost).</p>
+                <label class="settings-row">
+                    <span class="settings-label">Show other connected chasers</span>
+                    <input id="showLiveChasers" type="checkbox" checked>
+                </label>
+                <div class="settings-row">
+                    <span class="settings-label">Chasers online</span>
+                    <ul id="chaserRoster" class="chaser-roster-list"></ul>
+                </div>
+                <div class="settings-row">
+                    <button type="button" class="btn btn-danger" id="clearMyCarTrack" data-test="clear-my-car">Clear my track</button>
+                </div>
+            </section>
+
+            <section class="settings-group">
+                <h4>Server access</h4>
+                <div class="settings-row">
+                    <label class="settings-label" for="serverApiKey">API key</label>
+                    <input id="serverApiKey" type="password" class="form-control" autocomplete="off" aria-describedby="serverApiKeyHelp">
+                </div>
+                <p id="serverApiKeyHelp" class="settings-help">Only needed for internet-exposed servers. If this server was started with an API key, enter it here to connect and to allow clearing shared payload/car data. Saved locally in this browser only; reloads the page after saving.</p>
+            </section>
+
+            <section class="settings-group">
+                <h4>Clear data</h4>
+                <div class="settings-row">
+                    <button type="button" class="btn btn-danger" id="clearPayloadData" data-test="clear-payload">Clear payload data</button>
+                    <button type="button" class="btn btn-danger" id="clearCarData" data-test="clear-car">Clear chase car track</button>
+                </div>
+            </section>
         </div>
     </div>
 
     <datalist id="timezoneOptions"></datalist>
 </div>
 
-<script>
-// Slides the highlight behind the selected destination, in whichever nav is visible.
-function placeNavIndicators() {
-    $('.topbar-action-group, .mobile-tab-bar').each(function(){
-        var btn = this.querySelector('.nav-pill.is-selected');
-        var mark = this.querySelector('.nav-indicator');
-        if (!btn || !btn.offsetWidth) return;
-        if (!mark) {
-            mark = document.createElement('span');
-            mark.className = 'nav-indicator';
-            mark.setAttribute('aria-hidden', 'true');
-            this.appendChild(mark);
-        }
-        mark.style.width = btn.offsetWidth + 'px';
-        mark.style.height = btn.offsetHeight + 'px';
-        mark.style.transform = 'translate(' + btn.offsetLeft + 'px,' + btn.offsetTop + 'px)';
-        // No slide on first placement, only between destinations.
-        window.requestAnimationFrame(function(){ mark.classList.add('is-ready'); });
-    });
-}
-$(window).on('resize load', placeNavIndicators);
-$(placeNavIndicators);
-if (document.fonts) document.fonts.ready.then(placeNavIndicators);
+<script src="{{ asset('js/app_shell.js') }}"></script>
 
-function setTopbarSelection(mode){
-    $('.nav-pill').removeClass('is-selected');
-    if (mode && mode !== 'none') {
-        $('.nav-pill[data-target="' + mode + '"]').addClass('is-selected');
-    }
-    if (!mode || mode === 'none') {
-        $('.nav-pill[data-target="track"]').addClass('is-selected');
-    }
-    placeNavIndicators();
-}
+{% include '_modals.html' %}
 
-// The nav/panel layout is no longer one bottom-left "dock" — the top bar is
-// fixed at the top, APRS/Settings panels hang top-left/top-right below it,
-// the Route panel hangs left, the DOA bearing card floats bottom-right, and
-// the Log panel spans the bottom. So "which panel is covering part of the
-// map" has to be read from whichever panel is actually open, not from a
-// single dock element's position. Route and APRS/Settings/Log are mutually
-// exclusive "screens" (see closeRoutePanel() calls in
-// toggleSettingsPanel()/toggleLogPanel(), and openRoutePanel() closing the
-// others) so at most one of these three is ever open at once - order among
-// them doesn't matter. The DOA card is force-hidden by CSS whenever any of
-// those three is open (body.route-panel-active / body.side-panel-open in
-// chasemapper.css), so it only ever needs to be checked as a last resort.
-function getOpenDockPanel() {
-    var routePanel = document.getElementById('routePanel');
-    if (routePanel && routePanel.classList.contains('panel-open')) {
-        return routePanel;
-    }
-    var settingsPanel = document.getElementById('settingsPanel');
-    if (settingsPanel && settingsPanel.classList.contains('panel-open')) {
-        return settingsPanel;
-    }
-    var logPanel = document.getElementById('logPanel');
-    if (logPanel && logPanel.classList.contains('panel-open')) {
-        return logPanel;
-    }
-    // The DOA card doesn't use the panel-open toggle (it's an always-rendered
-    // floating card, shown/hidden via plain display) - a computed-style check
-    // is what actually reflects whether it's currently taking up screen space.
-    var doaPanel = document.getElementById('doaBearingPanel');
-    if (doaPanel && getComputedStyle(doaPanel).display !== 'none') {
-        return doaPanel;
-    }
-    return null;
-}
-window.getOpenDockPanel = getOpenDockPanel;
-
-function panMapToVisibleCenter(latlng, panOptions) {
-    if (!latlng || typeof flyCesiumToPosition !== 'function') {
-        return;
-    }
-    // alignToFollowViewport: true is what makes this panel-aware (see
-    // flyCesiumToPosition/getFollowViewportAnchorPoint in cesium-map.js,
-    // which reads window.getOpenDockPanel() directly) - without it the
-    // fly-to just centers on the raw viewport, ignoring any open side
-    // panel/DOA card.
-    flyCesiumToPosition(latlng, Object.assign({alignToFollowViewport: true}, panOptions || {}));
-}
-
-window.panMapToVisibleCenter = panMapToVisibleCenter;
-
-function openPanelWithAnimation($panel, animate) {
-    if (!$panel || $panel.length === 0) {
-        return;
-    }
-    if ($panel.hasClass('panel-open')) {
-        return;
-    }
-    var shouldAnimate = animate !== false;
-
-    if (shouldAnimate) {
-        // Opening with animation - use standard animation frame approach
-        $panel.removeClass('panel-open panel-closing');
-        if ($panel[0]) {
-            $panel[0].offsetHeight; // Force reflow
-        }
-        // Schedule opening on next animation frame
-        window.requestAnimationFrame(function() {
-            $panel.addClass('panel-open');
-        });
-    } else {
-        // Instant open - disable transitions, apply changes, re-enable
-        $panel.addClass('no-transitions');
-        $panel.removeClass('panel-open panel-closing');
-        // Apply on next frame, then remove the no-transitions flag afterwards
-        window.requestAnimationFrame(function() {
-            $panel.addClass('panel-open');
-            // remove no-transitions in the next tick without forcing another frame
-            setTimeout(function(){ $panel.removeClass('no-transitions'); }, 0);
-        });
-    }
-}
-
-// The Log/Settings/APRS panels take up the full right (or, for Log, full
-// width) side of the screen, matching the Flight Deck design - which never
-// shows the map's zoom/3D/locate control stack on those screens (only
-// Track/Route). Hide it while either panel is open so it doesn't collide
-// with the panel's content.
-function updateMapControlsVisibility() {
-    var sidePanelOpen = $('#settingsPanel').hasClass('panel-open') || $('#logPanel').hasClass('panel-open');
-    $('body').toggleClass('side-panel-open', sidePanelOpen);
-}
-window.updateMapControlsVisibility = updateMapControlsVisibility;
-
-// Driven by a MutationObserver on both panels' class attribute rather than
-// calling this after every open/close call site - panel-open toggles via
-// several different paths (openPanelWithAnimation's rAF, swapPanelWithoutDockClose,
-// closePanel's transition/timeout fallback) and chasing each one's exact
-// timing is fragile, especially under rapid open/close/swap sequences.
-(function(){
-    var settingsPanelEl = document.getElementById('settingsPanel');
-    var logPanelEl = document.getElementById('logPanel');
-    if (!settingsPanelEl || !logPanelEl || typeof MutationObserver === 'undefined') {
-        return;
-    }
-    var observer = new MutationObserver(updateMapControlsVisibility);
-    observer.observe(settingsPanelEl, {attributes: true, attributeFilter: ['class']});
-    observer.observe(logPanelEl, {attributes: true, attributeFilter: ['class']});
-})();
-
-function swapPanelWithoutDockClose($fromPanel, $toPanel) {
-    if ($fromPanel && $fromPanel.length > 0) {
-        $fromPanel.addClass('no-transitions');
-        $fromPanel.removeClass('panel-open panel-closing');
-        // Remove transitions flag immediately (no heavy layout work)
-        $fromPanel.removeClass('no-transitions');
-    }
-    openPanelWithAnimation($toPanel, false);
-}
-
-function closePanel($panel) {
-    if (!$panel || $panel.length === 0) {
-        return;
-    }
-    if (!$panel.hasClass('panel-open')) {
-        return;
-    }
-    // CSS owns the exit transition (see "Motion" in chasemapper.css).
-    $panel.removeClass('panel-open');
-}
-
-function showSettingsPanel(mode) {
-    var $logPanel = $('#logPanel');
-    var wasLogOpen = $logPanel.hasClass('panel-open');
-
-    var $settingsPanel = $('#settingsPanel');
-    var isAlreadyOpen = $settingsPanel.hasClass('panel-open');
-    var isSameMode = $settingsPanel.attr('data-panel-mode') === mode;
-
-        if (mode === 'aprs') {
-        $settingsPanel.attr('data-panel-mode', 'aprs');
-        $('#aprsSection').show();
-        $('#otherSection').hide();
-        if (!isAlreadyOpen || !isSameMode) {
-            if (wasLogOpen) {
-                swapPanelWithoutDockClose($logPanel, $settingsPanel);
-            } else {
-                openPanelWithAnimation($settingsPanel);
-            }
-        }
-            // After opening APRS panel, ensure the APRS list is scrolled to top so first item is visible.
-            window.setTimeout(function(){
-                try {
-                    var list = document.getElementById('aprsList');
-                    if (list) list.scrollTop = 0;
-                } catch (e) {}
-            }, 300);
-    } else {
-        $settingsPanel.attr('data-panel-mode', 'settings');
-        $('#otherSection').show();
-        $('#aprsSection').hide();
-        setButtonGroupValue('#cameraAngleGroup', (typeof get2DMode === 'function' && get2DMode()) ? '2d' : '3d', 'value');
-        if (navigator && navigator.geolocation){
-            navigator.geolocation.getCurrentPosition(function(pos){ $('#currentLocationDisplay').text(pos.coords.latitude.toFixed(5)+', '+pos.coords.longitude.toFixed(5)); }, function(){}, {timeout:5000});
-        }
-        if (typeof updateChaserRosterDisplay === 'function'){
-            updateChaserRosterDisplay();
-        }
-        if (!isAlreadyOpen || !isSameMode) {
-            if (wasLogOpen) {
-                swapPanelWithoutDockClose($logPanel, $settingsPanel);
-            } else {
-                openPanelWithAnimation($settingsPanel);
-            }
-        }
-    }
-}
-
-function toggleSettingsPanel(mode) {
-    var $settingsPanel = $('#settingsPanel');
-    var isAlreadyOpen = $settingsPanel.hasClass('panel-open');
-    var isSameMode = $settingsPanel.attr('data-panel-mode') === mode;
-
-    if (isAlreadyOpen && isSameMode) {
-        closePanel($settingsPanel);
-        setTopbarSelection('none');
-        return;
-    }
-
-    // The Route panel and the APRS/Log/Settings panels are mutually
-    // exclusive "screens" (matching the Flight Deck design's Track/Route/
-    // APRS/Log/Settings tabs, which each show exactly one main view) - both
-    // are position:fixed at the same z-index, so leaving the Route panel
-    // open would otherwise have this panel render on top of it instead of
-    // replacing it.
-    if (typeof window.isRoutePanelOpen === 'function' && window.isRoutePanelOpen()) {
-        window.closeRoutePanel();
-    }
-
-    showSettingsPanel(mode);
-    setTopbarSelection(mode);
-}
-
-function closeAllNavPanels() {
-    closePanel($('#logPanel'));
-    closePanel($('#settingsPanel'));
-    if (typeof window.closeRoutePanel === 'function') { window.closeRoutePanel(); }
-    setTopbarSelection('track');
-}
-
-function toggleLogPanel() {
-    var $settingsPanel = $('#settingsPanel');
-    var settingsOpen = $settingsPanel.hasClass('panel-open');
-    if ($('#logPanel').hasClass('panel-open')) {
-        closePanel($('#logPanel'));
-        setTopbarSelection('none');
-    } else {
-        // See the matching comment in toggleSettingsPanel() - Route and
-        // Log/APRS/Settings are mutually-exclusive screens.
-        if (typeof window.isRoutePanelOpen === 'function' && window.isRoutePanelOpen()) {
-            window.closeRoutePanel();
-        }
-        if (typeof window.renderLogEntries === 'function') {
-            window.renderLogEntries();
-        }
-        if (settingsOpen) {
-            swapPanelWithoutDockClose($settingsPanel, $('#logPanel'));
-        } else {
-            openPanelWithAnimation($('#logPanel'));
-        }
-        setTopbarSelection('log');
-    }
-}
-
-// Menubar / mobile tab-bar buttons: toggle panels. The desktop pills and the
-// mobile bottom tab bar share the .nav-pill class + data-target attribute so
-// both sets are wired from one delegated handler.
-$(document).on('click', '.nav-pill', function(){
-    var target = $(this).data('target');
-    if (target === 'track') {
-        closeAllNavPanels();
-    } else if (target === 'route') {
-        // Actively routing: the Route pill toggles the full turn-by-turn
-        // panel. Otherwise it opens the Start Routing modal, same as before.
-        if (window.balloon_currently_chased && window.balloon_currently_chased !== 'none') {
-            if (typeof window.isRoutePanelOpen === 'function' && window.isRoutePanelOpen()) {
-                window.closeRoutePanel();
-            } else if (typeof window.openRoutePanel === 'function') {
-                window.openRoutePanel();
-            }
-        } else if (typeof window.openChaseRoutingModal === 'function') {
-            window.openChaseRoutingModal();
-        }
-    } else if (target === 'log') {
-        toggleLogPanel();
-    } else if (target === 'aprs' || target === 'settings') {
-        toggleSettingsPanel(target);
-    }
-});
-
-// Topbar Measure button removed; measurement toggling is handled by the standalone top-right button.
-
-$(document).on('click', '#cesiumMeasureCloseBtn, #cesiumMeasureClearBtn', function(){
-    if (typeof window.clearCesiumMeasureLine === 'function') {
-        window.clearCesiumMeasureLine();
-    }
-    setTopbarSelection('none');
-});
-
-$(document).on('click', '#cesiumMeasureToggleBtn', function(){
-    if (typeof window.toggleCesiumMeasureMode === 'function') {
-        var active = window.toggleCesiumMeasureMode();
-        setTopbarSelection(active ? 'measure' : 'none');
-    }
-});
-
-$(document).on('click', '.log-panel .log-panel-header', function(e){
-    if ($(e.target).closest('#logLevelFilter, button').length > 0) {
-        return;
-    }
-    closePanel($('#logPanel'));
-    setTopbarSelection('none');
-});
-
-// Theme toggle: persist and apply
-function applyTheme(isDark){
-    if(isDark){
-        $('body').addClass('dark-theme');
-    } else {
-        $('body').removeClass('dark-theme');
-    }
-}
-
-// Panels (route/log/settings/doa) and the map's zoom/measure control stack
-// anchor their top offset to --topbar-height rather than a value baked into
-// their own CSS, since the topbar's actual height changes with viewport
-// width AND content (icon-only vs labelled nav, subtitle hidden, the whole
-// bar hidden entirely below the mobile-tab-bar breakpoint, etc.) - a
-// hardcoded guess, or one only re-measured on window
-// resize, drifts out of sync (e.g. after a web font swaps in post-load)
-// and things end up overlapping the topbar. A ResizeObserver on #topbar
-// itself catches every case a plain 'resize' listener would miss, since it
-// fires whenever the topbar's own box actually changes size for any reason.
-//
-// Despite the name, --topbar-height needs to be the distance from the
-// viewport top to *below* the topbar, not just the topbar's own height -
-// the topbar itself floats at top:20px rather than sitting flush at 0, so
-// .getBoundingClientRect().bottom (which already folds that 20px in) is
-// the right read here, not .height on its own.
-function syncTopbarHeightVar(){
-    var topbar = document.getElementById('topbar');
-    if (!topbar) return;
-    document.documentElement.style.setProperty('--topbar-height', topbar.getBoundingClientRect().bottom + 'px');
-}
-
-function observeTopbarHeight(){
-    var topbar = document.getElementById('topbar');
-    if (!topbar) return;
-    syncTopbarHeightVar();
-    if (typeof ResizeObserver === 'function') {
-        new ResizeObserver(syncTopbarHeightVar).observe(topbar);
-    } else {
-        window.addEventListener('resize', syncTopbarHeightVar);
-    }
-}
-
-$(document).ready(function(){
-    // Initialize theme from localStorage
-    var t = localStorage.getItem('chasemapper_theme') || 'dark';
-    applyTheme(t === 'dark');
-
-    // Theme toggle removed from settings panel; theme is read from localStorage on load.
-
-    // APRS add button is handled in `static/js/settings.js` — no extra handler here.
-
-    // Default nav state: Track (pure map view, no panel open).
-    setTopbarSelection('track');
-
-    observeTopbarHeight();
-});
-
-</script>
-
-        <!-- Dialog boxes. These are activated from the telemetry table - see tables.js -->
-        <div id="telemetry-select-dialog" title="Payload Selection" style='display:none;'>
-            <div class="paramRow">
-                <b>Current Position:</b> <div style='float:right;' id='telemDialogPosition'></div><br/>
-            </div>
-            <div class="paramRow">
-                <b>Predicted Landing:</b> <div style='float:right;' id='telemDialogPredPosition'></div><br/>
-            </div>
-            <div class="paramRow">
-                <b>Select Action:</b><br/>
-            </div>
-        </div>
-
-        <div id="recoveryModal" class="recovery-modal" aria-hidden="true">
-            <div class="recovery-modal-backdrop" data-recovery-close="true"></div>
-            <div class="recovery-modal-card" role="dialog" aria-modal="true" aria-labelledby="recoveryModalTitle">
-                <div class="recovery-modal-header">
-                    <h3 id="recoveryModalTitle" class="recovery-modal-title">Mark Payload Recovered</h3>
-                </div>
-                <div class="recovery-modal-body">
-                    <label class="recovery-check-row" for="recoverySuccessful">
-                        <span>Recovery successful</span>
-                        <input type="checkbox" id="recoverySuccessful" checked>
-                    </label>
-                    <div class="recovery-input-row recovery-title-row">
-                        <label for="customRecoveryTitle">Title</label>
-                        <div class="input-right">
-                            <input type="text" id="customRecoveryTitle" class="form-control">
-                        </div>
-                    </div>
-                    <div class="recovery-input-row">
-                        <label for="recoveryPosition">Position</label>
-                        <div class="input-right recovery-position-row">
-                            <input type="text" id="recoveryPosition" class="form-control">
-                            <button type="button" class="btn btn-secondary" id="recoveryUseCarPositionBtn">Use my position</button>
-                        </div>
-                    </div>
-                    <div class="recovery-input-row">
-                        <label for="customRecoveryMessage">Notes</label>
-                        <div class="input-right">
-                            <textarea id="customRecoveryMessage" class="form-control recovery-notes" placeholder="Landed in open field, easy access from Rd 12…" rows="2"></textarea>
-                        </div>
-                    </div>
-                </div>
-                <div class="recovery-modal-footer">
-                    <button type="button" class="btn btn-secondary" id="recoveryModalCancelBtn">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="recoveryModalSubmitBtn">Confirm Recovery</button>
-                </div>
-            </div>
-        </div>
-
-        <div id="aprsPredictionModal" class="recovery-modal aprs-prediction-modal" aria-hidden="true">
-            <div class="recovery-modal-backdrop" data-aprs-prediction-close="true"></div>
-            <div class="recovery-modal-card aprs-prediction-modal-card" role="dialog" aria-modal="true" aria-labelledby="aprsPredictionModalTitle">
-                <div class="recovery-modal-header">
-                    <h3 id="aprsPredictionModalTitle" class="recovery-modal-title">Prediction Settings</h3>
-                </div>
-                <div class="recovery-modal-body">
-                    <div class="recovery-input-row">
-                        <label for="aprsPredictionBurstAlt">Burst Altitude (m)</label>
-                        <div class="input-right">
-                            <input type="number" id="aprsPredictionBurstAlt" class="form-control" min="0" step="1">
-                        </div>
-                    </div>
-                    <div class="recovery-input-row">
-                        <label for="aprsPredictionDescentRate">Descent Rate (m/s)</label>
-                        <div class="input-right">
-                            <input type="number" id="aprsPredictionDescentRate" class="form-control" min="0" step="0.1">
-                        </div>
-                    </div>
-                </div>
-                <div class="recovery-modal-footer">
-                    <button type="button" class="btn btn-secondary" id="aprsPredictionModalCancelBtn">Cancel</button>
-                    <button type="button" class="btn btn-primary" id="aprsPredictionModalSubmitBtn">Save Override</button>
-                </div>
-            </div>
-        </div>
-
-        <div id="aprsCallsignModal" class="recovery-modal aprs-callsign-modal" aria-hidden="true">
-            <div class="recovery-modal-backdrop" data-aprs-callsign-close="true"></div>
-            <div class="recovery-modal-card aprs-callsign-modal-card" role="dialog" aria-modal="true" aria-labelledby="aprsCallsignModalTitle">
-                <div class="recovery-modal-header">
-                    <h3 id="aprsCallsignModalTitle" class="recovery-modal-title">Callsign Summary</h3>
-                </div>
-                <div class="recovery-modal-body aprs-callsign-modal-body">
-                    <div class="recovery-row">
-                        <span class="recovery-label">Callsign</span>
-                        <span class="recovery-value" id="aprsCallsignSummaryCallsign">—</span>
-                    </div>
-                    <div class="recovery-row">
-                        <span class="recovery-label">Last APRS Packet</span>
-                        <span class="recovery-value" id="aprsCallsignSummaryPacket">—</span>
-                    </div>
-                    <div class="aprs-callsign-summary-grid">
-                        <section class="aprs-summary-section">
-                            <h4>Telemetry</h4>
-                            <div class="aprs-summary-pair-grid">
-                                <div class="recovery-row"><span class="recovery-label">Freshness</span><span class="recovery-value" id="aprsCallsignSummaryFreshness">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Position</span><span class="recovery-value" id="aprsCallsignSummaryPosition">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Altitude</span><span class="recovery-value" id="aprsCallsignSummaryAlt">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Speed</span><span class="recovery-value" id="aprsCallsignSummarySpeed">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Ascent</span><span class="recovery-value" id="aprsCallsignSummaryAscent">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Range</span><span class="recovery-value" id="aprsCallsignSummaryRange">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Azimuth</span><span class="recovery-value" id="aprsCallsignSummaryAz">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Elevation</span><span class="recovery-value" id="aprsCallsignSummaryEl">—</span></div>
-                            </div>
-                        </section>
-                        <section class="aprs-summary-section">
-                            <h4>Prediction</h4>
-                            <div class="aprs-summary-pair-grid">
-                                <div class="recovery-row"><span class="recovery-label">Prediction Age</span><span class="recovery-value" id="aprsCallsignSummaryPredAge">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Last Prediction</span><span class="recovery-value" id="aprsCallsignSummaryPredTime">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Pred Path Points</span><span class="recovery-value" id="aprsCallsignSummaryPredPoints">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Max Altitude</span><span class="recovery-value" id="aprsCallsignSummaryMaxAlt">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Descent TTL</span><span class="recovery-value" id="aprsCallsignSummaryTTL">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">ETA To Landing</span><span class="recovery-value" id="aprsCallsignSummaryETA">—</span></div>
-                            </div>
-                        </section>
-                        <section class="aprs-summary-section">
-                            <h4>Landing</h4>
-                            <div class="aprs-summary-pair-grid">
-                                <div class="recovery-row"><span class="recovery-label">Landing Estimate</span><span class="recovery-value" id="aprsCallsignSummaryLanding">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Landing Range</span><span class="recovery-value" id="aprsCallsignSummaryLandingRange">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Burst Estimate</span><span class="recovery-value" id="aprsCallsignSummaryBurst">—</span></div>
-                                <div class="recovery-row"><span class="recovery-label">Abort Landing</span><span class="recovery-value" id="aprsCallsignSummaryAbort">—</span></div>
-                            </div>
-                        </section>
-                    </div>
-                </div>
-                <div class="recovery-modal-footer">
-                    <button type="button" class="btn btn-secondary" data-aprs-callsign-close="true">Close</button>
-                </div>
-            </div>
-        </div>
-
-        <!-- Chase Routing Modal (uses same recovery-modal component) -->
-        <div id="chaseRoutingModal" class="recovery-modal chase-routing-modal" aria-hidden="true">
-            <div class="recovery-modal-backdrop" data-chase-routing-close="true"></div>
-            <div class="recovery-modal-card chase-routing-modal-card" role="dialog" aria-modal="true" aria-labelledby="chaseRoutingModalTitle">
-                <div class="recovery-modal-header chase-routing-modal-header">
-                    <h3 id="chaseRoutingModalTitle" class="recovery-modal-title">Start Routing</h3>
-                    <div id="chaseRoutingSubtitle" class="chase-routing-subtitle mono">Select a callsign to chase</div>
-                </div>
-                <div class="recovery-modal-body">
-                    <div class="recovery-input-row">
-                        <label for="chaseCalls">Chase callsign</label>
-                        <div class="input-right">
-                            <select id="chaseCalls" class="form-control"></select>
-                        </div>
-                    </div>
-
-                    <div class="chase-routing-field">
-                        <div class="chase-routing-field-label">Start point</div>
-                        <div class="pill-toggle-group" id="startModeGroup" role="group" aria-label="Start point">
-                            <button type="button" class="pill-toggle-btn is-active" data-start-mode="chasecar">Chase Car</button>
-                            <button type="button" class="pill-toggle-btn" data-start-mode="gps">My GPS</button>
-                            <button type="button" class="pill-toggle-btn" data-start-mode="manual">Manual</button>
-                        </div>
-                    </div>
-
-                    <div id="manualStartDiv" class="chase-routing-field" style="display:none">
-                        <div class="chase-routing-field-label">Manual Lat, Lon</div>
-                        <div class="chase-routing-manual-row">
-                            <input id="manualLat" class="form-control" placeholder="Lat"/>
-                            <input id="manualLon" class="form-control" placeholder="Lon"/>
-                            <button type="button" id="setManualStart" class="btn btn-secondary">Set</button>
-                        </div>
-                    </div>
-
-                    <div class="chase-routing-field">
-                        <div class="chase-routing-field-label">Route preference</div>
-                        <div class="pill-toggle-group pill-toggle-group--inline" id="routePreferenceGroup" role="group" aria-label="Route preference">
-                            <button type="button" class="pill-toggle-btn is-active" data-route-preference="fastest">Fastest</button>
-                            <button type="button" class="pill-toggle-btn" data-route-preference="shortest">Shortest</button>
-                        </div>
-                    </div>
-
-                    <div class="chase-routing-status-row">
-                        <button type="button" id="getGPSBtn" class="btn btn-secondary" style="display:none">Get GPS</button>
-                        <span id="gpsStatus" class="chase-routing-status-text"></span>
-                        <span id="chaseRoutingSpinner" class="inline-spinner" style="display:none;"></span>
-                    </div>
-                </div>
-                <div class="recovery-modal-footer chase-routing-modal-footer">
-                    <div class="chase-routing-footer-secondary">
-                        <button type="button" class="btn btn-danger" id="stopChaseBtn">Stop</button>
-                        <button type="button" class="btn btn-outline-secondary" id="exportRouteBtn">Export Route</button>
-                    </div>
-                    <div class="chase-routing-footer-primary">
-                        <button type="button" class="btn btn-secondary" data-chase-routing-close="true">Cancel</button>
-                        <button type="button" class="btn btn-primary" id="startChaseBtn">Start Routing</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div id="destructiveConfirmModal" class="recovery-modal destructive-confirm-modal" aria-hidden="true">
-            <div class="recovery-modal-backdrop" data-destructive-close="true"></div>
-            <div class="recovery-modal-card destructive-confirm-modal-card" role="dialog" aria-modal="true" aria-labelledby="destructiveConfirmModalTitle">
-                <div class="recovery-modal-header">
-                    <h3 id="destructiveConfirmModalTitle" class="recovery-modal-title">Confirm Action</h3>
-                </div>
-                <div class="recovery-modal-body">
-                    <div class="recovery-row">
-                        <span class="recovery-label">Message</span>
-                        <span class="recovery-value" id="destructiveConfirmModalMessage">Are you sure?</span>
-                    </div>
-                </div>
-                <div class="recovery-modal-footer">
-                    <button type="button" class="btn btn-secondary" id="destructiveConfirmModalCancelBtn">Cancel</button>
-                    <button type="button" class="btn btn-danger" id="destructiveConfirmModalSubmitBtn">Confirm</button>
-                </div>
-            </div>
-        </div>
-    
 </body>
 </html>

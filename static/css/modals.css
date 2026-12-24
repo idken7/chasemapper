@@ -1,0 +1,140 @@
+/* Dialogs (templates/_modals.html, static/js/modals.js). Buttons, fields and
+   segmented controls inside them are the shared ones in panels.css. */
+
+.recovery-modal {
+	position: fixed;
+	inset: 0;
+	z-index: var(--z-dialog);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 20px;
+	visibility: hidden;
+	/* Closed carries the exit timing; .is-open carries the entrance. */
+	transition: visibility 0s linear var(--dur-exit);
+}
+.recovery-modal.is-open { visibility: visible; transition: none; }
+
+.recovery-modal-backdrop {
+	position: absolute;
+	inset: 0;
+	background: var(--scrim);
+	opacity: 0;
+	transition: opacity var(--dur-exit) var(--ease-in);
+}
+.is-open > .recovery-modal-backdrop { opacity: 1; transition: opacity var(--dur-enter) var(--ease-out); }
+
+.recovery-modal-card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	width: 440px;
+	max-width: 100%;
+	max-height: 100%;
+	overflow: hidden;
+	background: var(--surface-solid);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-panel);
+	box-shadow: var(--shadow-float);
+	color: var(--text);
+	font-size: 14px;
+	opacity: 0;
+	transform: translateY(8px);
+	transition: opacity var(--dur-exit) var(--ease-in), transform var(--dur-exit) var(--ease-in);
+}
+.is-open > .recovery-modal-card {
+	opacity: 1;
+	transform: none;
+	transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out);
+}
+
+.recovery-modal-card:focus { outline: none; } /* focused only so the trap has a starting point */
+
+.recovery-modal-header { padding: 20px 20px 12px; }
+.recovery-modal-title { margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere; }
+.recovery-modal-subtitle { margin: 4px 0 0; color: var(--text-muted); }
+
+.recovery-modal-body {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	gap: 16px;
+	min-height: 0;
+	padding: 4px 20px 20px;
+}
+.recovery-modal-body p { margin: 0; }
+
+.recovery-modal-footer {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 12px 20px;
+	border-top: 1px solid var(--border);
+}
+/* A failed submit is reported directly above the buttons. */
+.recovery-modal-footer > .field-error { order: -1; flex: 1 0 100%; }
+
+/* ---- Fields ---- */
+.recovery-modal .recovery-input-row { display: flex; flex-direction: column; gap: 8px; }
+.recovery-modal .recovery-input-row > label,
+.recovery-field-label { margin: 0; font-size: 14px; font-weight: 500; }
+.recovery-input-row .input-right { display: flex; gap: 8px; }
+.recovery-input-row .input-right .form-control { flex: 1; min-width: 0; }
+.recovery-input-row .input-right .btn { flex: none; }
+.recovery-modal textarea.form-control { height: auto; padding: 8px 12px; resize: vertical; }
+.recovery-modal .form-control:disabled { opacity: 0.6; }
+.recovery-modal .form-control[aria-invalid] { border-color: var(--danger-text); }
+.recovery-field-hint { color: var(--text-muted); font-size: 13px; }
+.recovery-field-hint:empty { display: none; }
+.recovery-modal .field-error { margin: 0; color: var(--danger-text); font-size: 13px; }
+.recovery-check-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: var(--control-height);
+	font-weight: 500;
+}
+
+/* The label keeps its space under the spinner, so the button's width holds. */
+.is-busy .btn-primary { position: relative; color: transparent; pointer-events: none; }
+.is-busy .btn-primary::after {
+	content: "";
+	position: absolute;
+	width: 16px;
+	height: 16px;
+	border: 2px solid var(--on-accent);
+	border-right-color: transparent;
+	border-radius: 50%;
+	animation: spin 800ms linear infinite;
+}
+
+/* ---- Callsign summary ---- */
+.recovery-row { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 4px 0; }
+.recovery-label { flex: none; color: var(--text-muted); }
+.recovery-value { min-width: 0; font: 500 14px var(--cd-font-mono); text-align: right; overflow-wrap: anywhere; }
+.aprs-summary-section { padding-top: 16px; border-top: 1px solid var(--border); }
+.aprs-summary-section h4 { margin: 0 0 4px; color: var(--text); font-size: 14px; font-weight: 600; }
+
+/* ---- Phones: a sheet on the bottom edge ---- */
+@media (max-width: 720px) {
+	.recovery-modal { align-items: flex-end; padding: 24px 0 0; }
+	.recovery-modal-card {
+		width: 100%;
+		border-width: 1px 0 0;
+		border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+		opacity: 1;
+		transform: translateY(100%);
+	}
+	.recovery-modal-header { padding-inline: 16px; }
+	.recovery-modal-body { padding-inline: 16px; }
+	.recovery-modal-footer { padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px)); }
+	.recovery-modal-footer .btn { flex: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.recovery-modal .recovery-modal-card { opacity: 0; transform: none; }
+	.recovery-modal.is-open .recovery-modal-card { opacity: 1; }
+	.is-busy .btn-primary::after { animation-duration: 3s; }
+}

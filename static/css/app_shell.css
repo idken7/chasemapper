@@ -1,0 +1,399 @@
+/* What sits directly over the map: top bar, phone tab bar, map controls and
+   notices, telemetry card, measurement card and DOA bearings card. Colours,
+   radii and motion come from the tokens at the top of chasemapper.css; insets
+   and control heights from panels.css. */
+
+.map-card,
+.topbar-shell,
+.map-icon-btn,
+.map-chip,
+.app-toast {
+	background: var(--surface);
+	border: 1px solid var(--border);
+	box-shadow: var(--shadow-float);
+	color: var(--text);
+}
+.map-card {
+	position: fixed;
+	z-index: var(--z-card);
+	padding: 16px;
+	border-radius: var(--radius-panel);
+}
+/* Panels need the space these take up, and show the same information or more. */
+body:is(.side-panel-open, .route-panel-active) :is(.map-card, .map-corner-top-right) { display: none !important; }
+
+.unit { color: var(--text-muted); font-size: 0.65em; font-weight: 500; }
+
+.icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: var(--control-height);
+	height: var(--control-height);
+	padding: 0;
+	background: none;
+	border: 0;
+	border-radius: var(--radius-control);
+	color: var(--text-muted);
+}
+
+/* ---- Navigation ---- */
+.topbar-shell {
+	position: fixed;
+	top: 16px;
+	left: 24px;
+	right: 24px;
+	z-index: var(--z-nav);
+	display: grid;
+	/* Equal outer columns centre the navigation whatever the brand and status measure. */
+	grid-template-columns: 1fr auto 1fr;
+	align-items: center;
+	gap: 16px;
+	padding: 6px 16px 6px 12px;
+	border-radius: var(--radius-panel);
+}
+.topbar-brand { display: flex; align-items: center; gap: 10px; }
+.topbar-brand-mark {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--radius-chip);
+	background: var(--accent);
+	color: var(--on-accent);
+}
+.topbar-brand-text { line-height: 1.25; white-space: nowrap; }
+.topbar-title { font: 600 13px/1.3 var(--cd-font-mono); }
+.topbar-subtitle { color: var(--text-muted); font-size: 11px; }
+
+.topbar-action-group { display: flex; gap: 4px; }
+/* Selection changes are immediate; only the press moves. */
+.nav-pill {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	background: none;
+	border: 0;
+	border-radius: var(--radius-control);
+	color: var(--text-muted);
+	font-weight: 600;
+	white-space: nowrap;
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+	transition: transform var(--dur-press) var(--ease-out);
+}
+.nav-pill.is-selected { background: var(--accent-tint); color: var(--accent-text); }
+.topbar-action-btn { gap: 8px; height: 44px; padding: 0 14px; font-size: 14px; }
+
+.topbar-status {
+	display: flex;
+	align-items: center;
+	justify-self: end;
+	gap: 12px;
+	font-size: 13px;
+	white-space: nowrap;
+}
+.topbar-status-label { font-weight: 600; }
+.topbar-chaser-count { color: var(--text-muted); }
+.server-status-connecting { color: var(--text-muted); }
+.server-status-offline { color: var(--danger-text); }
+.server-status-unauthorized { color: var(--accent-text); }
+.topbar-aprs-status { display: flex; align-items: center; gap: 6px; color: var(--text-muted); }
+.aprs-status-dot { width: 8px; height: 8px; border-radius: 50%; }
+.aprs-status-good { background: var(--ok); }
+.aprs-status-broken { background: var(--danger); }
+.aprs-status-connecting { background: var(--text-muted); }
+
+.mobile-tab-bar { display: none; }
+
+@media (max-width: 1000px) {
+	.topbar-shell { grid-template-columns: auto 1fr auto; padding-inline: 8px 12px; }
+	.topbar-brand-text, .topbar-chaser-count { display: none; }
+	.topbar-action-group { justify-self: center; }
+	.topbar-action-btn { padding: 0 10px; }
+}
+@media (max-height: 520px) {
+	.topbar-shell { top: 8px; left: 12px; right: 12px; padding-block: 2px; }
+}
+@media (max-width: 720px) {
+	.topbar-shell { display: none; }
+	.mobile-tab-bar {
+		position: fixed;
+		inset: auto 0 0;
+		z-index: var(--z-nav);
+		display: flex;
+		padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
+		background: var(--surface-solid);
+		border-top: 1px solid var(--border);
+	}
+	.mobile-tab-btn { flex: 1 1 0; flex-direction: column; gap: 3px; height: 52px; padding: 0; font-size: 11px; }
+}
+
+/* ---- Map controls ---- */
+.map-corner {
+	position: fixed;
+	z-index: var(--z-map-controls);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	pointer-events: none;
+}
+.map-corner > * { pointer-events: auto; }
+.map-corner-top-right { right: var(--panel-inset); top: calc(var(--topbar-height) + 12px); align-items: flex-end; }
+.map-corner-top-center { left: 50%; top: calc(var(--topbar-height) + 12px); transform: translateX(-50%); align-items: center; }
+/* Clear of the DOA card, which owns the corner itself. */
+.map-corner-bottom-right { right: calc(var(--panel-inset) + 312px); bottom: var(--panel-bottom); }
+
+.map-icon-btn {
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	padding: 0;
+	border-radius: var(--radius-control);
+	transition: transform var(--dur-press) var(--ease-out);
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+.map-icon-btn[aria-pressed="true"] { color: var(--accent-text); border-color: currentColor; }
+.map-icon-btn-group { border-radius: var(--radius-control); box-shadow: var(--shadow-float); }
+.map-icon-btn-group .map-icon-btn { box-shadow: none; }
+.map-icon-btn-group .map-icon-btn:first-child { border-radius: var(--radius-control) var(--radius-control) 0 0; border-bottom: 0; }
+.map-icon-btn-group .map-icon-btn:last-child { border-radius: 0 0 var(--radius-control) var(--radius-control); }
+
+@media (hover: hover) {
+	.nav-pill:not(.is-selected):hover, .icon-btn:hover { background: var(--surface-control); color: var(--text); }
+	.map-icon-btn:not([aria-pressed="true"]):hover { color: var(--accent-text); }
+}
+:is(.nav-pill, .map-icon-btn):active { transform: scale(0.96); }
+
+.map-chip {
+	padding: 8px 12px;
+	border-radius: var(--radius-control);
+	font-size: 13px;
+	font-weight: 500;
+	text-align: center;
+	pointer-events: none;
+}
+.map-chip:is(:empty, [hidden]) { display: none; }
+.map-chip--alert { color: var(--danger-text); }
+.map-chip--readout { font: 600 22px/1.2 var(--cd-font-mono); }
+
+/* The bar's width is the on-screen length of the distance it names. */
+.map-scale-control { display: grid; justify-items: center; gap: 4px; padding: 6px 8px; font-size: 12px; pointer-events: none; }
+.map-scale-bar { height: 5px; border: 1.5px solid var(--text); border-top: 0; }
+
+/* TDOA polar plot; micropolar sets its colours inline. */
+#bearing_plot :is(.axis-text, text) { fill: var(--text-muted) !important; }
+#bearing_plot :is(.grid-line, .outside-circle, .background-circle) { stroke: var(--border) !important; }
+
+.app-toast {
+	position: fixed;
+	left: 50%;
+	bottom: calc(var(--panel-bottom) + 12px);
+	z-index: var(--z-toast);
+	max-width: calc(100vw - 32px);
+	padding: 12px 16px;
+	border-radius: var(--radius-control);
+	background: var(--surface-solid);
+	font-size: 14px;
+	opacity: 0;
+	pointer-events: none;
+	transform: translate(-50%, 8px);
+	transition: opacity var(--dur-exit) var(--ease-in), transform var(--dur-exit) var(--ease-in);
+}
+.app-toast.is-visible {
+	opacity: 1;
+	transform: translate(-50%, 0);
+	transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out);
+}
+
+/* ---- Readouts, shared by the telemetry and DOA cards ---- */
+.telem-readout-label { margin-bottom: 2px; color: var(--text-muted); font-size: 12px; }
+.telem-readout-value { font-size: 20px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+
+/* ---- Telemetry card ---- */
+.telem-readout-card { left: var(--panel-inset); bottom: calc(var(--panel-bottom) + 8px); width: 380px; }
+.telem-readout-header { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; }
+.telem-readout-callsign {
+	overflow: hidden;
+	color: var(--accent-text);
+	font-size: 16px;
+	font-weight: 600;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.telem-readout-age { flex: none; color: var(--text-muted); font-size: 12px; }
+.telem-readout-header .telem-readout-value { margin-left: auto; }
+.telem-readout-stats { display: flex; justify-content: space-between; gap: 12px; }
+@media (max-width: 720px) {
+	.telem-readout-card { right: var(--panel-inset); bottom: var(--panel-bottom); width: auto; padding: 12px 16px; }
+	.telem-readout-header { margin-bottom: 8px; }
+}
+@media (max-height: 520px) and (min-width: 721px) {
+	.telem-readout-card { left: 12px; bottom: 36px; width: 340px; padding: 12px 16px; }
+}
+
+/* ---- Measurement card ---- */
+.cesium-measure-panel {
+	top: calc(var(--topbar-height) + 12px);
+	right: calc(var(--panel-inset) + 56px);
+	width: 280px;
+	background: var(--surface-solid); /* overlaps the telemetry card on small screens */
+	opacity: 0;
+	visibility: hidden;
+	transform: translateY(-8px);
+	transition: opacity var(--dur-exit) var(--ease-in), transform var(--dur-exit) var(--ease-in), visibility 0s linear var(--dur-exit);
+}
+.cesium-measure-panel.is-open {
+	opacity: 1;
+	visibility: visible;
+	transform: none;
+	transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out), visibility 0s;
+}
+.cesium-measure-header { display: flex; align-items: center; justify-content: space-between; touch-action: none; } /* drag handle */
+.cesium-measure-distance { font-size: 24px; font-weight: 600; }
+.cesium-measure-status { min-height: 2.8em; margin: 4px 0 12px; color: var(--text-muted); font-size: 13px; line-height: 1.4; }
+.cesium-measure-footer { display: flex; gap: 8px; }
+.cesium-measure-footer .btn { flex: 1; }
+
+/* On small screens it takes the telemetry card's place while measuring. */
+@media (max-width: 720px) {
+	.cesium-measure-panel { inset: auto var(--panel-inset) var(--panel-bottom); width: auto; z-index: var(--z-panel); }
+}
+@media (max-height: 520px) and (min-width: 721px) {
+	.cesium-measure-panel { inset: auto auto 36px 12px; width: 340px; z-index: var(--z-panel); }
+}
+
+/* ---- DOA bearings card (renderDoaPanel() in bearings.js) ---- */
+.doa-panel { right: var(--panel-inset); bottom: var(--panel-bottom); width: 300px; }
+.doa-panel-collapsed, .doa-panel-backdrop, .doa-panel-close { display: none; }
+.doa-panel-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.doa-panel-title { font-size: 14px; font-weight: 600; }
+/* Three labels share the card's width. */
+.doa-tab-row .button-select-btn { flex: 1 1 auto; min-width: 0; padding: 0 8px; }
+.doa-panel-empty { margin: 12px 0 0; color: var(--text-muted); font-size: 13px; line-height: 1.4; }
+.doa-panel-full > :last-child:not(.doa-panel-empty) { margin-top: 12px; }
+.doa-compass { display: block; margin: 12px auto; color: var(--text-muted); }
+.doa-panel-stats { display: flex; justify-content: space-between; padding-top: 12px; border-top: 1px solid var(--border); }
+.doa-legend-item { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.doa-legend-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; }
+.doa-legend-label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doa-legend-clear { margin-right: -10px; }
+
+.doa-eb-dial-wrap { position: relative; width: 200px; height: 200px; margin: 0 auto 12px; color: var(--text-muted); cursor: grab; touch-action: none; }
+.doa-eb-dial-wrap:active { cursor: grabbing; }
+.doa-eb-dial-svg { display: block; }
+.doa-eb-dial-readout, .doa-oclock-heading {
+	position: absolute;
+	left: 50%;
+	top: 50%;
+	padding: 2px 8px;
+	transform: translate(-50%, -50%);
+	pointer-events: none;
+	text-align: center;
+}
+.doa-eb-dial-readout { border-radius: var(--radius-chip); background: var(--surface-solid); color: var(--text); font-size: 26px; font-weight: 600; }
+.doa-eb-nudge-row { display: flex; gap: 4px; margin-bottom: 8px; }
+.doa-eb-nudge-row .btn { flex: 1; padding: 0; }
+.doa-panel .btn-primary { gap: 8px; width: 100%; }
+
+.doa-oclock-fox-chip { display: flex; align-items: center; justify-content: center; gap: 6px; margin-bottom: 8px; font-size: 13px; }
+.doa-oclock-ring { position: relative; width: 248px; height: 248px; margin: 0 auto; color: var(--text-muted); }
+.doa-oclock-ring-svg { position: absolute; inset: 0; }
+.doa-oclock-ahead { fill: var(--info-text); }
+.doa-oclock-btn {
+	position: absolute;
+	width: 44px;
+	height: 44px;
+	margin: -22px 0 0 -22px;
+	padding: 0;
+	background: var(--surface-solid);
+	border: 1px solid var(--border);
+	border-radius: 50%;
+	color: var(--text);
+	font-size: 14px;
+	font-weight: 600;
+	touch-action: manipulation;
+}
+.doa-oclock-btn:hover { border-color: currentColor; }
+.doa-oclock-btn.is-flash { background: var(--accent); color: var(--on-accent); }
+.doa-oclock-last { margin-top: 12px; color: var(--text-muted); font-size: 13px; text-align: center; }
+.doa-oclock-last-value { color: var(--text); }
+
+.doa-warning-box { display: flex; gap: 8px; margin-bottom: 12px; font-size: 13px; line-height: 1.4; }
+.doa-warning-box .cd-icon { margin-top: 1px; color: var(--accent-text); }
+.doa-warning-title { font-weight: 600; }
+.doa-warning-sub { color: var(--text-muted); }
+
+/* Small screens: a badge that opens the card as a bottom sheet. */
+@media (max-width: 720px), (max-height: 520px) {
+	/* The sheet covers the tab bar. */
+	.doa-panel {
+		inset: calc(var(--topbar-height) + 12px) auto auto var(--panel-inset);
+		width: auto;
+		padding: 0;
+		background: none;
+		border: 0;
+		box-shadow: none;
+	}
+	.doa-panel.doa-expanded { z-index: var(--z-sheet); }
+	.doa-panel-collapsed {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 44px;
+		padding: 0 12px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		border-radius: var(--radius-control);
+		box-shadow: var(--shadow-float);
+		color: var(--text);
+		font-size: 13px;
+		font-weight: 600;
+	}
+	.doa-panel-backdrop { position: fixed; inset: 0; background: var(--scrim); }
+	.doa-expanded .doa-panel-backdrop { display: block; }
+	.doa-panel-full {
+		position: fixed;
+		inset: auto 0 0;
+		max-width: 480px;
+		max-height: 88dvh;
+		margin: 0 auto;
+		padding: 16px 16px calc(16px + env(safe-area-inset-bottom, 0px));
+		overflow-y: auto;
+		background: var(--surface-solid);
+		border: 1px solid var(--border);
+		border-bottom: 0;
+		border-radius: var(--radius-panel) var(--radius-panel) 0 0;
+		visibility: hidden;
+		transform: translateY(100%);
+		transition: transform var(--dur-exit) var(--ease-in), visibility 0s linear var(--dur-exit);
+	}
+	.doa-expanded .doa-panel-full {
+		visibility: visible;
+		transform: none;
+		transition: transform var(--dur-enter) var(--ease-out), visibility 0s;
+	}
+	.doa-panel-close { display: inline-flex; }
+	.map-corner-bottom-right { right: var(--panel-inset); bottom: calc(var(--panel-bottom) + 130px); }
+	.map-corner-top-center { width: max-content; max-width: calc(100vw - 2 * (var(--panel-inset) + 56px)); }
+	.app-toast { bottom: calc(var(--panel-bottom) + 124px); }
+}
+/* Below the DOA badge, which shares the top edge on phones. */
+@media (max-width: 720px) {
+	.map-corner-top-center { top: calc(var(--topbar-height) + 68px); }
+}
+@media (max-height: 520px) {
+	.doa-eb-wrap { display: grid; grid-template-columns: 200px 1fr; column-gap: 24px; align-items: center; }
+	.doa-eb-dial-wrap { grid-row: span 2; margin-bottom: 0; }
+	.doa-eb-nudge-row { flex-wrap: wrap; align-self: end; }
+	.doa-eb-nudge-row .btn { flex-basis: 30%; }
+	.doa-eb-wrap > .btn { align-self: start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.cesium-measure-panel, .doa-panel-full, .app-toast { transition: none; }
+}

@@ -1,148 +1,94 @@
 import { useMemo, useState } from 'react';
-import { Touchable } from '../../components/ui/Touchable';
 import { FlatList, StyleSheet, View } from 'react-native';
-import { MonoText } from '../../components/ui/Text';
-import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { Button } from '../../components/ui/Button';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { Icon } from '../../components/ui/Icon';
 import { ScreenContainer } from '../../components/ui/ScreenContainer';
+import { ScreenHeader } from '../../components/ui/ScreenHeader';
+import { BodyText } from '../../components/ui/Text';
+import { Touchable } from '../../components/ui/Touchable';
 import { useLogStore } from '../../store/logStore';
-import { colors, spacing } from '../../theme/tokens';
-import type { LogEvent } from '../../api/types';
+import { colors, fontSizes, layout, radii, spacing } from '../../theme/tokens';
+import { LEVEL_COLOR, LEVEL_LABEL, LEVELS } from './levels';
+import { normalizeLevel, type Level } from './logEntry';
+import { LogRow } from './LogRow';
 
-type Level = 'debug' | 'info' | 'warn' | 'error';
-
-const LEVELS: Level[] = ['debug', 'info', 'warn', 'error'];
-
-const LEVEL_LABEL: Record<Level, string> = {
-  debug: 'Debug',
-  info: 'Info',
-  warn: 'Warn',
-  error: 'Error',
-};
-
-const LEVEL_COLOR: Record<string, string> = {
-  debug: colors.telemetryBlue,
-  info: 'rgba(230,238,246,0.75)',
-  warn: colors.warn,
-  error: colors.error,
-};
-
-// Mirrors the desktop web app's normalizeLogLevel (templates/index.html) so entries
-// whose level string doesn't exactly match one of the four filter keys still bucket
-// correctly.
-function normalizeLevel(level: string | undefined): Level {
-  const up = (level ?? 'INFO').toUpperCase();
-  if (up.includes('ERR')) return 'error';
-  if (up.includes('WARN')) return 'warn';
-  if (up.includes('DEBUG')) return 'debug';
-  return 'info';
-}
-
-function formatLogTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  return d.toTimeString().slice(0, 8);
+function LevelToggle({ level, on, onToggle }: { level: Level; on: boolean; onToggle: () => void }) {
+  return (
+    <Touchable
+      style={[styles.toggle, on && styles.toggleOn]}
+      onPress={onToggle}
+      accessibilityRole="checkbox"
+      accessibilityState={{ checked: on }}
+      accessibilityLabel={`${LEVEL_LABEL[level]} messages`}
+    >
+      {on && <Icon name="check" color={LEVEL_COLOR[level]} size={14} strokeWidth={2.4} />}
+      <BodyText style={[styles.toggleLabel, on && styles.toggleLabelOn]}>{LEVEL_LABEL[level]}</BodyText>
+    </Touchable>
+  );
 }
 
 export function LogScreen() {
   const entries = useLogStore((s) => s.entries);
-  // Every level active by default, independently toggleable — matches the desktop
-  // web app's #logLevelFilter button group (templates/index.html) rather than the
-  // single-select "All levels" dropdown this screen used to have.
-  const [activeLevels, setActiveLevels] = useState<Set<Level>>(() => new Set(LEVELS));
+  const [shownLevels, setShownLevels] = useState<readonly Level[]>(LEVELS);
 
-  const toggleLevel = (level: Level) => {
-    setActiveLevels((prev) => {
-      const next = new Set(prev);
-      if (next.has(level)) next.delete(level);
-      else next.add(level);
-      return next;
-    });
-  };
+  const toggleLevel = (level: Level) =>
+    setShownLevels((shown) => (shown.includes(level) ? shown.filter((l) => l !== level) : [...shown, level]));
 
-  const filtered = useMemo(
-    () => entries.filter((e) => activeLevels.has(normalizeLevel(e.level))),
-    [entries, activeLevels]
+  const visible = useMemo(
+    () => entries.filter((entry) => shownLevels.includes(normalizeLevel(entry.level))),
+    [entries, shownLevels]
   );
 
   return (
     <ScreenContainer>
-      <ScreenHeader title="Log">
-        <View style={styles.levelRow}>
-          {LEVELS.map((level) => {
-            const active = activeLevels.has(level);
-            return (
-              <Touchable
-                key={level}
-                style={[styles.levelPill, active && styles.levelPillActive]}
-                onPress={() => toggleLevel(level)}
-                hitSlop={8}
-                accessibilityState={{ selected: active }}
-              >
-                <MonoText
-                  style={[
-                    styles.levelPillLabel,
-                    { color: LEVEL_COLOR[level] },
-                    active ? styles.levelPillLabelActive : styles.levelPillLabelInactive,
-                  ]}
-                >
-                  {LEVEL_LABEL[level]}
-                </MonoText>
-              </Touchable>
-            );
-          })}
-        </View>
-      </ScreenHeader>
-
+      <ScreenHeader title="Log" />
+      <View style={styles.toggles}>
+        {LEVELS.map((level) => (
+          <LevelToggle key={level} level={level} on={shownLevels.includes(level)} onToggle={() => toggleLevel(level)} />
+        ))}
+      </View>
       <FlatList
-        data={filtered}
-        keyExtractor={(_, i) => String(i)}
-        contentContainerStyle={styles.listContent}
-        ListEmptyComponent={<MonoText style={styles.empty}>No log entries yet</MonoText>}
-        renderItem={({ item, index }: { item: LogEvent; index: number }) => (
-          <View style={[styles.row, index > 0 && styles.rowDivider]}>
-            <MonoText style={[styles.rowText, { color: LEVEL_COLOR[item.level?.toLowerCase()] ?? colors.textMuted }]}>
-              {formatLogTime(item.timestamp)} {item.msg}
-            </MonoText>
-          </View>
-        )}
+        data={visible}
+        keyExtractor={(entry) => String(entry.id)}
+        renderItem={({ item }) => <LogRow entry={item} />}
+        contentContainerStyle={styles.list}
+        ListEmptyComponent={
+          entries.length === 0 ? (
+            <EmptyState icon="log" title="No messages yet" message="Server activity appears here while you’re connected." />
+          ) : (
+            <EmptyState icon="log" title="Nothing to show" message="No messages match the levels turned on above.">
+              <Button label="Show all levels" onPress={() => setShownLevels(LEVELS)} />
+            </EmptyState>
+          )
+        }
       />
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  levelRow: {
+  toggles: {
     flexDirection: 'row',
-    gap: 3,
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    borderRadius: 16,
-    padding: 3,
+    gap: spacing.sm,
+    paddingHorizontal: layout.screenPadding,
+    paddingVertical: spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: colors.border,
   },
-  levelPill: {
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    borderRadius: 13,
+  toggle: {
+    flex: 1,
+    minHeight: layout.minTouchTarget,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    borderRadius: radii.md,
+    borderWidth: 1,
+    borderColor: colors.border,
   },
-  levelPillActive: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-  },
-  // Colored per-level (like the web version's #logLevelFilter buttons, which tint
-  // each pill to match its .log-level-* message color) — dim when off, full
-  // brightness + bold when the level is included in the filter.
-  levelPillLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  levelPillLabelActive: {
-    opacity: 1,
-  },
-  levelPillLabelInactive: {
-    opacity: 0.45,
-    fontWeight: '500',
-  },
-  listContent: { paddingHorizontal: 18, paddingBottom: spacing.xl },
-  row: { paddingVertical: 8 },
-  rowDivider: { borderTopWidth: 1, borderTopColor: 'rgba(255,255,255,0.05)' },
-  rowText: { fontSize: 11.5 },
-  empty: { textAlign: 'center', color: colors.textMuted, marginTop: spacing.xxl },
+  toggleOn: { backgroundColor: colors.bgControl, borderColor: 'transparent' },
+  toggleLabel: { fontSize: fontSizes.sm, color: colors.textFaint },
+  toggleLabelOn: { color: colors.text },
+  list: { paddingBottom: spacing.xl },
 });

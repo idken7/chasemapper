@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { io, type Socket } from 'socket.io-client';
 import { getConfig, getTelemetryArchive } from './client';
 import { CHASE_VEHICLE_PRUNE_INTERVAL_MS } from './constants';
@@ -81,7 +81,6 @@ export function useChaseMapperSocket() {
   const apiKey = useSettingsStore((s) => s.apiKey);
   const clientId = useSettingsStore((s) => s.clientId);
   const isHydrated = useSettingsStore((s) => s.isHydrated);
-  const socketRef = useRef<Socket | null>(null);
 
   useEffect(() => {
     if (!isHydrated || !serverUrl) return;
@@ -98,18 +97,18 @@ export function useChaseMapperSocket() {
       reconnectionAttempts: Infinity,
       transports: ['websocket'],
     });
-    socketRef.current = socket;
     activeSocket = socket;
 
     socket.on('connect', () => {
       useConnectionStore.getState().setStatus('connected');
-      useConnectionStore.getState().setReconnectAttempt(0);
       // Drop every other chaser's car before asking for a replay: the server's
       // client_connected handler re-sends the cars it currently tracks, so this
       // refills the map with exactly the live set. Without it, cars the server
       // no longer knows about (e.g. after a server restart, or chasers who left
       // while we were disconnected) would stay frozen on the map forever.
       useTelemetryStore.getState().clearOtherCars();
+      // Completion events sent while we were offline are lost, so stop waiting for them.
+      useAprsStore.getState().clearAllRefreshing();
       socket.emit('client_connected', {});
       // server_settings_update only fires on config *mutations* — bootstrap the
       // canonical config here so screens (APRS callsigns, units, profiles) aren't
@@ -137,9 +136,8 @@ export function useChaseMapperSocket() {
       useConnectionStore.getState().setStatus('error', err.message);
     });
 
-    socket.io.on('reconnect_attempt', (attempt: number) => {
+    socket.io.on('reconnect_attempt', () => {
       useConnectionStore.getState().setStatus('reconnecting');
-      useConnectionStore.getState().setReconnectAttempt(attempt);
     });
 
     socket.on('presence_update', (data: PresenceUpdate) => {
@@ -195,10 +193,7 @@ export function useChaseMapperSocket() {
     return () => {
       clearInterval(pruneTimer);
       socket.disconnect();
-      socketRef.current = null;
       activeSocket = null;
     };
   }, [isHydrated, serverUrl, apiKey, clientId]);
-
-  return socketRef;
 }

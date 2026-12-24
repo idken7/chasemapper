@@ -1,111 +1,68 @@
 import { StyleSheet, View } from 'react-native';
 import { DoaCompass } from '../../components/doa/DoaCompass';
-import { HeadingText, MonoText } from '../../components/ui/Text';
-import { useBearingStore, doaColorForIndex, getActiveBearings } from '../../store/bearingStore';
-import { colors, fonts, spacing } from '../../theme/tokens';
+import { SheetLayout } from '../../components/sheets/SheetLayout';
+import { Stat } from '../../components/ui/Stat';
+import { BodyText, MonoText } from '../../components/ui/Text';
+import { doaColorForIndex, getActiveBearings, useBearingStore } from '../../store/bearingStore';
+import { colors, fontSizes, radii, spacing } from '../../theme/tokens';
+import { useNow } from '../../utils/useNow';
 
-function Stat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
-  return (
-    <View style={styles.stat}>
-      <MonoText style={styles.statLabel}>{label}</MonoText>
-      <MonoText style={[styles.statValue, accent && { color: colors.accent }]}>{value}</MonoText>
-    </View>
-  );
-}
+const formatBearing = (degrees: number) => `${Math.round(degrees)}°`;
 
 // M11 — DOA panel expanded sheet.
 export function DoaBearingSheet() {
   const bySource = useBearingStore((s) => s.bySource);
-  const active = getActiveBearings(bySource);
-  const hasSources = active.length > 0;
-  const primary = hasSources ? active[0] : null;
-
-  const compassSources = active.map((b, i) => ({
-    key: b.source,
-    color: doaColorForIndex(i),
-    bearingDeg: b.true_bearing,
-  }));
+  const active = getActiveBearings(bySource, useNow(5000) / 1000);
+  const latest = active.at(0);
+  // By name, so sources keep their colour and place however their reports interleave.
+  const sources = [...active].sort((a, b) => a.source.localeCompare(b.source));
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <HeadingText style={styles.title}>DOA Bearing</HeadingText>
-        <MonoText style={styles.count}>
-          {active.length} SOURCE{active.length === 1 ? '' : 'S'}
-        </MonoText>
+    <SheetLayout
+      title="DOA bearing"
+      subtitle={latest ? `Latest from ${latest.source}` : 'No bearings in the last 2 minutes'}
+    >
+      <View style={styles.compass}>
+        <DoaCompass
+          sources={sources.map((b, i) => ({ key: b.source, color: doaColorForIndex(i), bearingDeg: b.true_bearing }))}
+          size={220}
+        />
       </View>
 
-      <View style={styles.compassWrap}>
-        <DoaCompass sources={compassSources} size={160} />
-        {!hasSources && (
-          <View style={styles.emptyOverlay}>
-            <MonoText style={styles.emptyTitle}>No bearings yet</MonoText>
-            <MonoText style={styles.emptySub}>Waiting for signal…</MonoText>
-          </View>
-        )}
-      </View>
+      {latest ? (
+        <View style={styles.stats}>
+          <Stat label="Bearing" value={formatBearing(latest.true_bearing)} color={colors.accent} style={styles.stat} />
+          <Stat label="Confidence" value={`${latest.confidence.toFixed(0)}%`} style={styles.stat} />
+          <Stat label="Power" value={`${latest.power.toFixed(0)}\u00a0dBm`} style={styles.stat} />
+        </View>
+      ) : (
+        <BodyText style={styles.empty}>Bearings appear here as soon as a direction finder reports one.</BodyText>
+      )}
 
-      {hasSources && (
-        <View style={styles.legend}>
-          {active.map((b, i) => (
-            <View key={b.source} style={styles.legendItem}>
-              <View style={[styles.legendDot, { backgroundColor: doaColorForIndex(i) }]} />
-              <MonoText style={styles.legendLabel}>
-                {b.source} {Math.round(b.true_bearing)}°
-              </MonoText>
+      {sources.length > 1 && (
+        <View>
+          {sources.map((b, i) => (
+            <View key={b.source} style={styles.source}>
+              <View style={[styles.swatch, { backgroundColor: doaColorForIndex(i) }]} />
+              <BodyText style={styles.sourceName} numberOfLines={1}>
+                {b.source}
+              </BodyText>
+              <MonoText style={styles.sourceBearing}>{formatBearing(b.true_bearing)}</MonoText>
             </View>
           ))}
         </View>
       )}
-
-      <View style={styles.stats}>
-        <Stat label="BRG" value={primary ? `${Math.round(primary.true_bearing)}°` : '—'} accent />
-        <Stat label="CONF" value={primary ? `${primary.confidence.toFixed(0)}%` : '—'} />
-        <Stat label="PWR" value={primary ? `${primary.power.toFixed(0)}dBm` : '—'} />
-      </View>
-    </View>
+    </SheetLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.xl },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: spacing.md,
-  },
-  title: { fontSize: 14 },
-  count: { fontSize: 10.5, color: colors.textFaint },
-  compassWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md,
-  },
-  emptyOverlay: {
-    position: 'absolute',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  emptyTitle: { fontFamily: fonts.headingMedium, fontSize: 11.5, fontWeight: '700', color: colors.textMuted },
-  emptySub: { fontSize: 9.5, color: colors.textFaint, marginTop: 3 },
-  legend: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-    marginBottom: spacing.md,
-  },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  legendDot: { width: 6, height: 6, borderRadius: 3 },
-  legendLabel: { fontSize: 9.5, color: colors.textMuted },
-  stats: {
-    flexDirection: 'row',
-    gap: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderSubtle,
-  },
-  stat: {},
-  statLabel: { fontSize: 9, color: colors.textMuted, letterSpacing: 0.5, marginBottom: 2 },
-  statValue: { fontSize: 16, fontWeight: '600', color: colors.text },
+  compass: { alignItems: 'center' },
+  stats: { flexDirection: 'row', gap: spacing.md },
+  stat: { flex: 1 },
+  empty: { fontSize: fontSizes.md, color: colors.textMuted, textAlign: 'center' },
+  source: { flexDirection: 'row', alignItems: 'center', gap: spacing.md, minHeight: 36 },
+  swatch: { width: 10, height: 10, borderRadius: radii.pill },
+  sourceName: { flex: 1, fontSize: fontSizes.md },
+  sourceBearing: { fontSize: fontSizes.md },
 });

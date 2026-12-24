@@ -1,0 +1,10 @@
+{# Result of the last send, driven by setSendStatus() in bearing_pages.js. #}
+{% from '_icons.html' import icon %}
+{% macro send_status(hint) %}
+<div id="bpStatus" class="bp-status" data-state="idle">
+    <span class="bp-status-sent">{{ icon('check', 16) }}</span>
+    <span class="bp-status-failed">{{ icon('warning', 16) }}</span>
+    <span id="bpStatusText" role="status">{{ hint }}</span>
+    <span id="bpStatusAge" class="bp-status-age"></span>
+</div>
+{% endmacro %}

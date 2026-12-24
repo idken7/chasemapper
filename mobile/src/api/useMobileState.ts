@@ -4,19 +4,16 @@ import { useSettingsStore } from '../store/settingsStore';
 import { useConnectionStore } from '../store/connectionStore';
 import { useTelemetryStore } from '../store/telemetryStore';
 import { useRouteStore } from '../store/routeStore';
-import {
-  MOBILE_STATE_POLL_ACTIVE_MS,
-  MOBILE_STATE_POLL_PASSIVE_MS,
-} from './constants';
+import { MOBILE_STATE_POLL_MS } from './constants';
 
 /**
  * Polls GET /api/mobile_state as a complement to the Socket.IO live feed — it's the
- * only source for the server's pre-computed `route`/`eta` summary fields, and is the
- * sole data source before the socket connects or while it's reconnecting. See the
+ * only source for the route the server remembers for this phone, and is the sole
+ * data source before the socket connects or while it's reconnecting. See the
  * "Data authority rule" in the implementation plan: sockets win for live telemetry,
  * this fills in everything else.
  */
-export function useMobileStatePolling(active: boolean) {
+export function useMobileStatePolling() {
   const serverUrl = useSettingsStore((s) => s.serverUrl);
   const apiKey = useSettingsStore((s) => s.apiKey);
   const clientId = useSettingsStore((s) => s.clientId);
@@ -39,16 +36,13 @@ export function useMobileStatePolling(active: boolean) {
         } else if (state.car) {
           useTelemetryStore.getState().setPrimaryCarFromMobileState(state.car);
         }
-        useRouteStore.getState().setRouteAndEta(state.route, state.eta);
+        useRouteStore.getState().restoreRoute(state.route);
       } catch {
         // Swallowed: this is a background reconciliation poll, not a user action —
         // the connection-status indicator (driven by the socket) is the source of
         // truth for surfacing connectivity problems to the user.
       } finally {
-        if (!cancelled) {
-          const intervalMs = active ? MOBILE_STATE_POLL_ACTIVE_MS : MOBILE_STATE_POLL_PASSIVE_MS;
-          timer = setTimeout(poll, intervalMs);
-        }
+        if (!cancelled) timer = setTimeout(poll, MOBILE_STATE_POLL_MS);
       }
     };
 
@@ -58,5 +52,5 @@ export function useMobileStatePolling(active: boolean) {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [isHydrated, serverUrl, apiKey, clientId, active, connectionStatus]);
+  }, [isHydrated, serverUrl, apiKey, clientId, connectionStatus]);
 }

@@ -1,165 +1,149 @@
-import { useMemo, useState } from 'react';
-import { Touchable } from '../../components/ui/Touchable';
-import { FlatList, StyleSheet, TextInput, View } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useState } from 'react';
+import { RefreshControl, ScrollView, StyleSheet } from 'react-native';
+import { useNavigation, type CompositeNavigationProp } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { ScreenContainer } from '../../components/ui/ScreenContainer';
-import { MonoText } from '../../components/ui/Text';
-import { AprsRow } from './AprsRow';
+import { Button } from '../../components/ui/Button';
+import { Card } from '../../components/ui/Card';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { Icon } from '../../components/ui/Icon';
+import { ScreenContainer } from '../../components/ui/ScreenContainer';
 import { ScreenHeader } from '../../components/ui/ScreenHeader';
-import { useConfigStore } from '../../store/configStore';
-import { useTelemetryStore } from '../../store/telemetryStore';
+import { Touchable } from '../../components/ui/Touchable';
+import { emitAprsRefreshRequest } from '../../api/socket';
 import { useAprsStore } from '../../store/aprsStore';
-import { useBottomSheetStore } from '../../store/bottomSheetStore';
+import { useConfigStore } from '../../store/configStore';
+import { useConnectionStore } from '../../store/connectionStore';
 import { useSettingsStore } from '../../store/settingsStore';
-import { emitAprsCallsignAdd, emitAprsCallsignRemove, emitAprsRefreshRequest } from '../../api/socket';
-import { normalizeCallsign } from '../../utils/format';
-import { colors, fonts, radii, spacing } from '../../theme/tokens';
-import type { AprsStackParamList } from '../../navigation/types';
-import type { GeoPoint } from '../../utils/lookAngles';
+import { useTelemetryStore } from '../../store/telemetryStore';
+import { colors, layout, radii } from '../../theme/tokens';
+import { summarizeConnection } from '../../utils/connectionSummary';
+import { useNow } from '../../utils/useNow';
+import type { AprsStackParamList, BottomTabParamList } from '../../navigation/types';
+import { AddCallsignForm } from './AddCallsignForm';
+import { AprsRow } from './AprsRow';
+import { useReferencePosition } from './useReferencePosition';
 
-// Stable module-level fallback — a fresh `[]` inline in a Zustand selector breaks
-// useSyncExternalStore's snapshot-stability check and causes an infinite render loop.
-const EMPTY_CALLSIGNS: string[] = [];
+type Navigation = CompositeNavigationProp<
+  NativeStackNavigationProp<AprsStackParamList, 'AprsList'>,
+  BottomTabNavigationProp<BottomTabParamList>
+>;
+
+const AGE_TICK_MS = 5000;
+
+// A fresh `[]` in a Zustand selector would change every snapshot and loop forever.
+const NO_CALLSIGNS: string[] = [];
 
 export function AprsListScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<AprsStackParamList>>();
-  const [callsignInput, setCallsignInput] = useState('');
-  const [showAddInput, setShowAddInput] = useState(false);
+  const navigation = useNavigation<Navigation>();
+  const [adding, setAdding] = useState(false);
+  const now = useNow(AGE_TICK_MS);
+  const referencePosition = useReferencePosition();
 
-  const callsigns = useConfigStore((s) => s.config?.aprs_callsigns ?? EMPTY_CALLSIGNS);
-  const defaultLat = useConfigStore((s) => (s.config?.default_lat as number | undefined) ?? null);
-  const defaultLon = useConfigStore((s) => (s.config?.default_lon as number | undefined) ?? null);
+  const config = useConfigStore((s) => s.config);
+  const callsigns = config?.aprs_callsigns ?? NO_CALLSIGNS;
   const balloons = useTelemetryStore((s) => s.balloons);
-  const followedCallsign = useTelemetryStore((s) => s.followedCallsign);
-  const setFollowedCallsign = useTelemetryStore((s) => s.setFollowedCallsign);
-  const ownCar = useTelemetryStore((s) => s.ownCar);
-  const primaryCar = useTelemetryStore((s) => s.primaryCar);
-  const refreshingCallsigns = useAprsStore((s) => s.refreshingCallsigns);
+  const refreshing = useAprsStore((s) => s.refreshingCallsigns);
   const startRefreshing = useAprsStore((s) => s.startRefreshing);
-  const openPredictionSettings = useBottomSheetStore((s) => s.openPredictionSettings);
   const units = useSettingsStore((s) => s.units);
+  const serverUrl = useSettingsStore((s) => s.serverUrl);
+  const status = useConnectionStore((s) => s.status);
+  const lastError = useConnectionStore((s) => s.lastError);
+  const connected = status === 'connected';
 
-  const referencePosition = useMemo<GeoPoint | null>(() => {
-    if (ownCar) return { lat: ownCar.position[0], lon: ownCar.position[1], alt: ownCar.position[2] };
-    if (primaryCar?.lat != null && primaryCar?.lon != null) {
-      return { lat: primaryCar.lat, lon: primaryCar.lon, alt: primaryCar.alt ?? 0 };
+  const refreshAll = () => {
+    if (!connected) return;
+    for (const callsign of callsigns) {
+      startRefreshing(callsign);
+      emitAprsRefreshRequest(callsign);
     }
-    if (defaultLat != null && defaultLon != null) return { lat: defaultLat, lon: defaultLon, alt: 0 };
-    return null;
-  }, [ownCar, primaryCar, defaultLat, defaultLon]);
+  };
 
-  const handleAdd = () => {
-    const callsign = normalizeCallsign(callsignInput);
-    if (!callsign) return;
-    emitAprsCallsignAdd(callsign);
-    setCallsignInput('');
-    setShowAddInput(false);
+  const renderList = () => {
+    if (callsigns.length > 0) {
+      return (
+        <Card style={styles.list}>
+          {callsigns.map((callsign, index) => (
+            <AprsRow
+              key={callsign}
+              callsign={callsign}
+              telem={balloons[callsign]?.telem}
+              referencePosition={referencePosition}
+              units={units}
+              now={now}
+              refreshing={connected && !!refreshing[callsign]}
+              last={index === callsigns.length - 1}
+              onOpen={() => navigation.navigate('CallsignDetail', { callsign })}
+            />
+          ))}
+        </Card>
+      );
+    }
+    if (config) {
+      return (
+        <EmptyState
+          icon="aprs"
+          title="No callsigns tracked"
+          message="Add a balloon’s APRS callsign to see its altitude, distance and predicted landing."
+        >
+          {!adding && <Button label="Add callsign" icon="plus" variant="primary" onPress={() => setAdding(true)} />}
+        </EmptyState>
+      );
+    }
+    const connection = summarizeConnection(serverUrl, status, lastError);
+    return (
+      <EmptyState
+        icon="aprs"
+        title={connection.label}
+        message={connection.help ?? 'Tracked callsigns appear here once the server answers.'}
+      >
+        {connection.help && (
+          <Button label="Open settings" onPress={() => navigation.navigate('SettingsTab', { screen: 'Settings' })} />
+        )}
+      </EmptyState>
+    );
   };
 
   return (
     <ScreenContainer>
-      <ScreenHeader title="APRS Chasers">
-        <Touchable
-          style={styles.addButton}
-          hitSlop={8}
-          onPress={() => setShowAddInput((v) => !v)}
-          accessibilityLabel="Add callsign"
-        >
-          <Icon name="plus" color={colors.accentText} size={18} />
-        </Touchable>
-      </ScreenHeader>
-      {showAddInput && (
-        <View style={styles.addRow}>
-          <TextInput
-            style={styles.input}
-            value={callsignInput}
-            onChangeText={setCallsignInput}
-            placeholder="CALLSIGN-SSID"
-            placeholderTextColor={colors.textFaint}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            onSubmitEditing={handleAdd}
-            returnKeyType="done"
-            autoFocus
-          />
-          <Touchable style={styles.addConfirmButton} onPress={handleAdd} accessibilityLabel="Confirm callsign">
-            <Icon name="plus" color={colors.accentText} size={18} />
+      <ScreenHeader title="APRS">
+        {config && (
+          <Touchable
+            style={styles.addToggle}
+            onPress={() => setAdding((open) => !open)}
+            accessibilityLabel={adding ? 'Cancel adding' : 'Add callsign'}
+          >
+            <Icon name={adding ? 'close' : 'plus'} color={colors.text} size={20} />
           </Touchable>
-        </View>
-      )}
-
-      <FlatList
-        data={callsigns}
-        keyExtractor={(callsign) => callsign}
-        contentContainerStyle={styles.listContent}
-        ListEmptyComponent={<MonoText style={styles.empty}>No callsigns tracked yet</MonoText>}
-        renderItem={({ item: callsign }) => (
-          <AprsRow
-            callsign={callsign}
-            track={balloons[callsign]}
-            referencePosition={referencePosition}
-            units={units}
-            isFollowed={followedCallsign === callsign}
-            isRefreshing={!!refreshingCallsigns[callsign]}
-            onPress={() => navigation.navigate('CallsignDetail', { callsign })}
-            onFollow={() => setFollowedCallsign(followedCallsign === callsign ? null : callsign)}
-            onSettings={() => openPredictionSettings(callsign)}
-            onRefresh={() => {
-              startRefreshing(callsign);
-              emitAprsRefreshRequest(callsign);
-            }}
-            onRemove={() => emitAprsCallsignRemove(callsign)}
-          />
         )}
-      />
+      </ScreenHeader>
+      {adding && <AddCallsignForm tracked={callsigns} connected={connected} onAdded={() => setAdding(false)} />}
+      <ScrollView
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl
+            refreshing={connected && callsigns.some((callsign) => refreshing[callsign])}
+            onRefresh={refreshAll}
+            tintColor={colors.textMuted}
+          />
+        }
+      >
+        {renderList()}
+      </ScrollView>
     </ScreenContainer>
   );
 }
 
 const styles = StyleSheet.create({
-  addRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    marginTop: spacing.md,
-    marginBottom: spacing.md,
-  },
-  input: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: colors.border,
+  addToggle: {
+    width: layout.minTouchTarget,
+    height: layout.minTouchTarget,
     borderRadius: radii.md,
-    padding: 11,
-    color: colors.text,
-    fontFamily: fonts.monoMedium,
-    fontSize: 13,
-  },
-  addButton: {
-    width: 36,
-    height: 36,
-    borderRadius: radii.md,
-    backgroundColor: colors.accent,
+    backgroundColor: colors.bgControl,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  addConfirmButton: {
-    width: 44,
-    borderRadius: radii.md,
-    backgroundColor: colors.accent,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  listContent: {
-    paddingHorizontal: spacing.lg,
-    paddingTop: spacing.md,
-    paddingBottom: spacing.xl,
-  },
-  empty: {
-    textAlign: 'center',
-    color: colors.textMuted,
-    marginTop: spacing.xxl,
-  },
+  content: { padding: layout.screenPadding },
+  list: { padding: 0 },
 });

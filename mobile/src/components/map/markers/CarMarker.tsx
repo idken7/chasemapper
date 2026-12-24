@@ -2,7 +2,7 @@ import Svg, { Circle, G, Path } from 'react-native-svg';
 import { colors } from '../../../theme/tokens';
 
 type Props = {
-  color?: string;
+  color: string;
   headingDeg?: number | null;
 };
 
@@ -10,7 +10,7 @@ const SIZE = 32;
 
 // A puck with the same white keyline and ink casing as the balloon markers.
 // It shows a direction arrow once a heading is known, and a car until then.
-export function CarMarker({ color = colors.trackBlue, headingDeg }: Props) {
+export function CarMarker({ color, headingDeg }: Props) {
   const showHeading = typeof headingDeg === 'number' && Number.isFinite(headingDeg);
 
   return (

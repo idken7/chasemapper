@@ -1,0 +1,191 @@
+/* Turn-by-turn route panel and the routing-active pill (static/js/route_panel.js).
+   #routePanel is only a layout box: a "next turn" card with the itinerary card
+   below it. Collapsing fades the itinerary out and brings in the summary bar at
+   the bottom of the screen, so nothing has to resize. */
+
+.route-panel {
+	position: fixed;
+	top: calc(var(--topbar-height) + 12px);
+	bottom: var(--panel-bottom);
+	left: var(--panel-inset);
+	z-index: var(--z-panel);
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: min(380px, calc(100vw - 2 * var(--panel-inset)));
+	visibility: hidden;
+	opacity: 0;
+	transform: translateY(8px);
+	pointer-events: none; /* only the cards take input */
+	transition: opacity var(--dur-exit) var(--ease-in), transform var(--dur-exit) var(--ease-in), visibility 0s linear var(--dur-exit);
+}
+.route-panel.panel-open {
+	opacity: 1;
+	visibility: visible;
+	transform: none;
+	transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out), visibility 0s;
+}
+
+.route-card {
+	padding: 16px;
+	background: var(--surface);
+	border: 1px solid var(--border);
+	border-radius: var(--radius-panel);
+	box-shadow: var(--shadow-float);
+	color: var(--text);
+	font-size: 14px;
+}
+.route-panel.panel-open > .route-card { pointer-events: auto; }
+
+.route-itinerary {
+	display: flex;
+	flex: 0 1 auto;
+	flex-direction: column;
+	min-height: 0;
+	padding: 0;
+	transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out), visibility 0s;
+}
+.route-panel.is-collapsed > .route-itinerary {
+	visibility: hidden;
+	opacity: 0;
+	transform: translateY(-8px);
+	pointer-events: none;
+	transition: opacity var(--dur-exit) var(--ease-in), transform var(--dur-exit) var(--ease-in), visibility 0s linear var(--dur-exit);
+}
+
+/* ---- Next turn ---- */
+.route-target-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.route-target { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; min-width: 0; }
+.route-target .unit, .route-turn-dist .unit { font-size: 0.85em; }
+.route-target-callsign { color: var(--accent-text); font-weight: 600; overflow-wrap: anywhere; }
+.route-panel-collapse-btn { margin: -8px -8px -8px 0; }
+.route-panel-collapse-btn .cd-icon { transition: transform var(--dur-enter) var(--ease-out); }
+.is-collapsed .route-panel-collapse-btn .cd-icon { transform: rotate(180deg); }
+.route-panel .pill-toggle-group { margin-top: 12px; }
+
+.route-hero-card { display: flex; align-items: flex-start; gap: 16px; margin-top: 16px; }
+.route-hero-icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 64px;
+	height: 64px;
+	background: var(--accent-tint);
+	border-radius: var(--radius-control);
+	color: var(--accent-text);
+}
+.route-hero-text { flex: 1; min-width: 0; }
+.route-hero-distance { font-size: 36px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1; }
+.route-hero-title {
+	margin-top: 6px;
+	font-size: 20px;
+	font-weight: 600;
+	line-height: 1.25;
+	overflow-wrap: anywhere;
+}
+.route-hero-title:first-child { margin-top: 0; }
+.route-hero-then { margin-top: 6px; color: var(--text-muted); overflow-wrap: anywhere; }
+
+.route-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; }
+.route-notice strong { font-size: 16px; font-weight: 600; }
+.route-notice p { margin: 2px 0 0; color: var(--text-muted); }
+.route-notice .btn { flex: none; }
+
+/* ---- Itinerary ---- */
+.route-turns {
+	min-height: 0;
+	padding: 8px 16px;
+}
+.route-turns:empty, .route-turns:not(:has(li, button)) { display: none; }
+.route-turn-list { margin: 0; padding: 0; list-style: none; }
+.route-turn-row { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 8px 0; }
+.route-turn-row + .route-turn-row { border-top: 1px solid var(--border); }
+.route-turn-row.is-passed { color: var(--text-muted); }
+.route-turn-text { flex: 1; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.route-turn-dist { flex: none; font-variant-numeric: tabular-nums; }
+.route-passed-toggle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	width: 100%;
+	min-height: 44px;
+	padding: 0;
+	background: none;
+	border: 0;
+	color: var(--text-muted);
+	font-weight: 500;
+}
+.route-passed-toggle .cd-icon { transition: transform var(--dur-enter) var(--ease-out); }
+.route-passed-toggle[aria-expanded="true"] .cd-icon { transform: rotate(90deg); }
+
+/* ---- Summary: foot of the itinerary, or its own bar when collapsed ---- */
+.route-panel-footer { display: flex; flex: none; flex-direction: column; gap: 12px; padding: 16px; }
+.route-turns:has(li, button) + .route-panel-footer { border-top: 1px solid var(--border); }
+.route-stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 12px; }
+.route-stat-label { margin-bottom: 2px; color: var(--text-muted); font-size: 12px; }
+.route-stat-value { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; white-space: nowrap; }
+.route-actions { display: flex; gap: 8px; }
+.route-actions .btn { flex: 1 1 auto; }
+
+.route-panel-floating-footer {
+	position: fixed;
+	right: var(--panel-inset);
+	bottom: var(--panel-bottom);
+	left: var(--panel-inset);
+	z-index: var(--z-panel);
+	padding: 0;
+	transition: opacity var(--dur-enter) var(--ease-out), transform var(--dur-enter) var(--ease-out), display var(--dur-exit) allow-discrete;
+}
+.route-panel-floating-footer[hidden] {
+	opacity: 0;
+	transform: translateY(8px);
+	transition-duration: var(--dur-exit);
+	transition-timing-function: var(--ease-in);
+}
+@starting-style {
+	.route-panel-floating-footer { opacity: 0; transform: translateY(8px); }
+}
+@media (min-width: 721px) {
+	.route-panel-floating-footer .route-panel-footer { flex-direction: row; align-items: center; justify-content: space-between; }
+	.route-panel-floating-footer .route-stats { gap: 40px; }
+}
+
+/* Too short to pin the summary under a usable list: the whole card scrolls. */
+@media (max-height: 700px) {
+	.route-itinerary { overflow-y: auto; }
+	.route-turns { flex: none; }
+}
+
+/* ---- Routing-active pill ---- */
+.routing-active-pill {
+	left: var(--panel-inset);
+	bottom: calc(var(--panel-bottom) + 130px); /* route_panel.js lifts it if the telemetry card is taller */
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: min(380px, calc(100vw - 2 * var(--panel-inset)));
+	padding: 8px;
+}
+.routing-active-open {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 12px;
+	min-width: 0;
+	min-height: 44px;
+	padding: 0 8px;
+	background: none;
+	border: 0;
+	border-radius: var(--radius-control);
+	color: var(--text);
+	text-align: left;
+}
+.routing-active-open .cd-icon { color: var(--accent-text); }
+.routing-active-text { min-width: 0; }
+.routing-active-text > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.routing-active-title { font-weight: 600; }
+.routing-active-sub { color: var(--text-muted); font-size: 13px; }
+
+@media (prefers-reduced-motion: reduce) {
+	.route-panel, .route-panel.is-collapsed > .route-itinerary, .route-panel-floating-footer[hidden] { transform: none; }
+}

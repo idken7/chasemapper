@@ -1,15 +1,17 @@
 import { create } from 'zustand';
-import type { EtaState, RouteAlternative, RouteState } from '../api/types';
+import type { RouteAlternative, RouteState } from '../api/types';
 
 export type RouteStartMode = 'chaseCar' | 'myGps' | 'manual';
 
 interface RouteStoreState {
-  route: RouteState | null;
-  eta: EtaState | null;
+  // The server's copy of this phone's route, used only to restore it after an app
+  // restart. Undefined until the first poll answers or the user starts or stops a
+  // route; from then on this app decides, so no poll can revive a stopped route.
+  route: RouteState | null | undefined;
   // Populated after a client-initiated POST /api/route (Start Routing sheet) so the
   // Fastest/Shortest pills can switch locally without re-hitting the server — mirrors
   // static/js/chase_routing.js's `window.currentRouteAlternatives`. Only the server's
-  // persisted "fastest" pick (in `route`/`eta` above) is visible to other chasers.
+  // persisted "fastest" pick (in `route` above) is visible to other chasers.
   alternatives: RouteAlternative[] | null;
   selectedLabel: 'fastest' | 'shortest';
   targetCallsign: string | null;
@@ -19,38 +21,35 @@ interface RouteStoreState {
   startMode: RouteStartMode | null;
   manualStart: { lat: number; lon: number } | null;
 
-  setRouteAndEta: (route: RouteState, eta: EtaState) => void;
-  setAlternatives: (
-    alternatives: RouteAlternative[],
-    targetCallsign: string,
-    startMode: RouteStartMode,
-    manualStart?: { lat: number; lon: number } | null
-  ) => void;
-  // Same as setAlternatives but leaves selectedLabel untouched — used by the
-  // periodic auto-refresh so it doesn't stomp a user's Fastest/Shortest pick.
-  updateAlternatives: (alternatives: RouteAlternative[]) => void;
+  restoreRoute: (route: RouteState) => void;
+  startRoute: (route: {
+    alternatives: RouteAlternative[];
+    selectedLabel: 'fastest' | 'shortest';
+    targetCallsign: string;
+    startMode: RouteStartMode;
+    manualStart: { lat: number; lon: number } | null;
+  }) => void;
+  // For the auto-refresh: keeps the Fastest/Shortest pick and the start point.
+  updateAlternatives: (alternatives: RouteAlternative[], targetCallsign: string) => void;
   selectAlternative: (label: 'fastest' | 'shortest') => void;
   clearRoute: () => void;
 }
 
 export const useRouteStore = create<RouteStoreState>((set) => ({
-  route: null,
-  eta: null,
+  route: undefined,
   alternatives: null,
   selectedLabel: 'fastest',
   targetCallsign: null,
   startMode: null,
   manualStart: null,
 
-  setRouteAndEta: (route, eta) => set({ route, eta }),
-  setAlternatives: (alternatives, targetCallsign, startMode, manualStart = null) =>
-    set({ alternatives, selectedLabel: 'fastest', targetCallsign, startMode, manualStart }),
-  updateAlternatives: (alternatives) => set({ alternatives }),
+  restoreRoute: (route) => set((s) => (s.route === undefined ? { route } : s)),
+  startRoute: (route) => set({ route: null, ...route }),
+  updateAlternatives: (alternatives, targetCallsign) => set({ alternatives, targetCallsign }),
   selectAlternative: (label) => set({ selectedLabel: label }),
   clearRoute: () =>
     set({
       route: null,
-      eta: null,
       alternatives: null,
       selectedLabel: 'fastest',
       targetCallsign: null,

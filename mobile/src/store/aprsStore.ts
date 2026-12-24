@@ -6,6 +6,7 @@ interface AprsUiState {
   refreshingCallsigns: Record<string, boolean>;
   startRefreshing: (callsign: string) => void;
   clearRefreshing: (callsign: string) => void;
+  clearAllRefreshing: () => void;
 }
 
 export const useAprsStore = create<AprsUiState>((set) => ({
@@ -17,4 +18,5 @@ export const useAprsStore = create<AprsUiState>((set) => ({
       const { [callsign]: _removed, ...rest } = state.refreshingCallsigns;
       return { refreshingCallsigns: rest };
     }),
+  clearAllRefreshing: () => set({ refreshingCallsigns: {} }),
 }));

@@ -17,7 +17,6 @@ var bearing_store = {};
 
 var bearing_sources = [];
 
-var bearings_on = true;
 var bearings_only_mode = false;
 
 
@@ -41,7 +40,6 @@ var manual_bearing_sources = ["BPI", "manual", "EasyBearing"];
 // meant to read as "who's live right now", not a long history.
 var doa_panel_stale_after_s = 120;
 var doa_panel_max_sources = 6;
-var doa_panel_expanded = false;
 
 // Which of the DOA panel's three views (Readings / EasyBearing / O'Clock) is
 // currently showing. All three live inside the one card (renderDoaPanel()),
@@ -70,17 +68,6 @@ var doa_oclock_last_time = null;
 // Store for the latest server timestamp.
 // Start out with just our own local timestamp.
 var latest_server_timestamp = Date.now()/1000.0;
-
-// Time-Sequenced Transmitter Code
-// ... which is entirely specific to one event at the Mt Gambier Convention,
-// yet took me ages to write.
-
-// These values are set to a instantaneous time when a button is clicked.
-var timeSeqEnabled = false;
-var timeSeqActive = 25;
-var timeSeqCycle = 120;
-var timeSeqTimes = [0,0,0,0];
-
 
 function updateBearingSettings(){
 	// Update bearing settings, but do *not* redraw. Several of these inputs
@@ -140,9 +127,7 @@ function updateBearingSettings(){
 }
 
 function destroyAllBearings(){
-	$.each(bearing_store, function(key, value) {
-		if (typeof removeBearingLineOnCesium === 'function') removeBearingLineOnCesium(key);
-	});
+	Object.keys(bearing_store).forEach(removeBearingLineOnCesium);
 
 	bearing_store = {};
 	//bearing_sources = [];
@@ -230,13 +215,9 @@ function addBearing(timestamp, bearing, live){
 
 	bearing_store[timestamp] = bearing;
 
-	if (timeSeqEnabled){
-		// Check if this bearing is from the current time-sequenced transmitter.
-		var _current_seq = getCurrentSeqNumber();
-		if (_current_seq >= 0){
-			bearing.source = bearing.source + "_Fox" + _current_seq;
-		}
-		updateTimeSeqStatus();
+	var _fox = getActiveFox(chase_config, Date.now());
+	if (_fox){
+		bearing.source = bearing.source + "_Fox" + _fox.index;
 	}
 
 	if ( !bearing_sources.includes(bearing.source)){
@@ -244,8 +225,8 @@ function addBearing(timestamp, bearing, live){
 		// bearing.source may now contain a free-text name (see comment on
 		// bearingSourceElementId above) - escape it for display, and derive
 		// a sanitized id for the checkbox rather than using it verbatim.
-		_new_bearing_div_name = bearingSourceElementId(bearing.source);
-		bearing_sources_div = "<div class='paramRow'><b>Source: " + escapeHtml(bearing.source) + "</b> <input type='checkbox' class='paramSelector' id='"+_new_bearing_div_name+"'></div>";
+		var _new_bearing_div_name = bearingSourceElementId(bearing.source);
+		var bearing_sources_div = "<div class='paramRow'><b>Source: " + escapeHtml(bearing.source) + "</b> <input type='checkbox' class='paramSelector' id='"+_new_bearing_div_name+"'></div>";
 		$("#bearing_source_selector").append(bearing_sources_div);
 		$(document.getElementById(_new_bearing_div_name)).prop('checked',true);
 
@@ -254,33 +235,13 @@ function addBearing(timestamp, bearing, live){
 		});
 	}
 
-	// Calculate the end position.
-	var _end = calculateDestination([bearing_store[timestamp].lat, bearing_store[timestamp].lon], bearing_store[timestamp].true_bearing, bearing_length);
-
-	var _opacity = calculateBearingOpacity(timestamp);
-
-	var _is_manual_bearing = manual_bearing_sources.some(function (s) {
-		return bearing.source.toLowerCase().includes(s.toLowerCase());
-	});
-
-	if(_is_manual_bearing){
-		var _temp_bearing_weight = manual_bearing_weight;
-	} else {
-		var _temp_bearing_weight = bearing_weight;
-	}
-
-	_bearing_valid = bearingValid(bearing_store[timestamp]);
-	if ( (_bearing_valid == true) && (getCheckboxState("bearingsEnabled", true) == true) ){
-		if (typeof syncBearingLineOnCesium === 'function') {
-			syncBearingLineOnCesium(timestamp, [[bearing_store[timestamp].lat, bearing_store[timestamp].lon], _end], getBearingLineColour(bearing_store[timestamp].source), _temp_bearing_weight, _opacity);
-		}
-	}
+	drawBearingLine(timestamp);
 
 	if ( (live == true) && (getCheckboxState("bearingsEnabled", true) == true) ){
 
 		if(_raw_bearing_angles.length > 0){
 			if(getCheckboxState("tdoaEnabled", true) == true){
-				_valid_tdoa = bearing_store[timestamp].confidence > bearing_confidence_threshold;
+				var _valid_tdoa = bearing_store[timestamp].confidence > bearing_confidence_threshold;
 				bearingPlotRender(_raw_bearing_angles, _raw_doa, _valid_tdoa);
 				$('#bearing_plot').show();
 			}else{
@@ -293,13 +254,33 @@ function addBearing(timestamp, bearing, live){
 }
 
 
+// Upserts a bearing's line on the map, or removes it while it shouldn't show.
+function drawBearingLine(key){
+	var _bearing = bearing_store[key];
+	if (!bearingValid(_bearing) || !getCheckboxState("bearingsEnabled", true)){
+		removeBearingLineOnCesium(key);
+		return;
+	}
+
+	var _source = _bearing.source.toLowerCase();
+	var _is_manual = manual_bearing_sources.some(function(s){ return _source.includes(s.toLowerCase()); });
+	var _start = [_bearing.lat, _bearing.lon];
+	syncBearingLineOnCesium(
+		key,
+		[_start, calculateDestination(_start, _bearing.true_bearing, bearing_length)],
+		getBearingLineColour(_bearing.source),
+		_is_manual ? manual_bearing_weight : bearing_weight,
+		calculateBearingOpacity(key)
+	);
+}
+
+
 function removeBearings(timestamps){
 	// Remove bearings from a supplied list
-	timestamps.forEach(function (item, index){
+	timestamps.forEach(function(item){
 		if(bearing_store.hasOwnProperty(item)){
-			if (typeof removeBearingLineOnCesium === 'function') removeBearingLineOnCesium(item);
+			removeBearingLineOnCesium(item);
 			delete bearing_store[item];
-			console.log(item);
 		}
 	});
 
@@ -315,30 +296,7 @@ function redrawBearings(){
 	// Update the bearing settings.
 	updateBearingSettings();
 
-	$.each(bearing_store, function(key, value) {
-		// Calculate the end position.
-		var _end = calculateDestination([bearing_store[key].lat, bearing_store[key].lon], bearing_store[key].true_bearing, bearing_length);
-		var _opacity = calculateBearingOpacity(key);
-
-		var _is_manual_bearing = manual_bearing_sources.some(function (s) {
-			return bearing_store[key].source.toLowerCase().includes(s.toLowerCase());
-		});
-
-		if(_is_manual_bearing){
-			var _temp_bearing_weight = manual_bearing_weight;
-		} else {
-			var _temp_bearing_weight = bearing_weight;
-		}
-
-		if ( (bearingValid(bearing_store[key]) == true) && (getCheckboxState("bearingsEnabled", true) == true)){
-			if (typeof syncBearingLineOnCesium === 'function') {
-				syncBearingLineOnCesium(key, [[bearing_store[key].lat, bearing_store[key].lon], _end], getBearingLineColour(bearing_store[key].source), _temp_bearing_weight, _opacity);
-			}
-		} else {
-			if (typeof removeBearingLineOnCesium === 'function') removeBearingLineOnCesium(key);
-		}
-
-	});
+	Object.keys(bearing_store).forEach(drawBearingLine);
 }
 
 function restyleBearings(){
@@ -377,36 +335,6 @@ function bearingUpdate(data){
 }
 
 
-function toggleBearingsEnabled(){
-	// Enable-disable bearing only mode, which hides the summary and telemetry displays
-
-	// Grab the bearing-only-mode settings.
-	var _bearings_enabled = getCheckboxState("bearingsEnabled", true);
-
-
-	if ((_bearings_enabled == true) && (bearings_on == false)){
-		// Show all bearings.
-		redrawBearings();
-		$("#doaBearingPanel").show();
-		bearings_on = true;
-
-
-	} else if ((_bearings_enabled == false) && (bearings_on == true)){
-		// Hide all bearings, which we can do by re-drawing them - as the bearingsEnabled
-		// button is not checked, re-drawing will remove all bearing lines from the map, and not re-add them.
-		redrawBearings();
-
-		// Hide the bearing plot
-		$("#bearing_plot").hide();
-		// Hide the DOA Bearing Panel
-		$("#doaBearingPanel").hide();
-
-		bearings_on = false;
-
-	}
-}
-
-
 function toggleBearingsOnlyMode(){
 	// Enable-disable bearing only mode, which hides the summary and telemetry displays
 
@@ -422,47 +350,12 @@ function toggleBearingsOnlyMode(){
 		setLocalDisplaySetting('bearings_only_mode', _bearings_only_enabled);
 	}
 
-
-	if ((_bearings_only_enabled == true) ){//} && (bearings_only_mode == false)){
-		// The user had just enabled the bearings_only_mode, so hide things that are not relevant.
-		
-		$("#summary_table").hide();
-		$("#telem_table_btn").hide();
-		$("#telem_table").hide();
-		$("#payload_age").hide();
-		$("#pred_age").hide();
-
-		bearings_only_mode = true;
-
-
-	} else if ((_bearings_only_enabled == false)){//} && (bearings_only_mode == true)){
-		// Un-hide balloon stuff
-
-		$("#summary_table").show();
-		$("#telem_table_btn").show();
-		$("#telem_table").show();
-		$("#payload_age").show();
-		$("#pred_age").show();
-
-		bearings_only_mode = false;
-
-	}
+	bearings_only_mode = _bearings_only_enabled;
 }
-
-
-function flushBearings(){
-	// Send a message to the server to flush the bearing store, then clear our local bearing store.
-    var _confirm = confirm("Really clear all Bearing data?");
-    if (_confirm == true){
-        socket.emit('bearing_store_clear', {data: 'plzkthx'});
-		destroyAllBearings();
-	}
-
-}
-
 
 
 function bearingPlotRender(angles, doa, data_valid){
+	var _stroke_color, _plot_dim, _bg_color;
 
 	// Trying a colorblind-friendly color scheme.
 	if(data_valid == true){
@@ -519,40 +412,6 @@ function bearingPlotRender(angles, doa, data_valid){
   .config(_config) // configure it
   .render(d3.select('#bearing_plot'));
 }
-
-/**
-	Returns the point that is a distance and heading away from
-	the given origin point.
-	@param {[number,number]} latlng: origin point as [lat, lon]
-	@param {float}: heading in degrees, clockwise from 0 degrees north.
-	@param {float}: distance in meters
-	@returns {[number,number]} the destination point as [lat, lon]
-	Many thanks to Chris Veness at http://www.movable-type.co.uk/scripts/latlong.html
-	for a great reference and examples.
-
-	Source: https://makinacorpus.github.io/Leaflet.GeometryUtil/leaflet.geometryutil.js.html#line712
-*/
-function calculateDestination(latlng, heading, distance) {
-        heading = (heading + 360) % 360;
-        var rad = Math.PI / 180,
-            radInv = 180 / Math.PI,
-            R = 6378137, // approximation of Earth's radius
-            lon1 = latlng[1] * rad,
-            lat1 = latlng[0] * rad,
-            rheading = heading * rad,
-            sinLat1 = Math.sin(lat1),
-            cosLat1 = Math.cos(lat1),
-            cosDistR = Math.cos(distance / R),
-            sinDistR = Math.sin(distance / R),
-            lat2 = Math.asin(sinLat1 * cosDistR + cosLat1 *
-                sinDistR * Math.cos(rheading)),
-            lon2 = lon1 + Math.atan2(Math.sin(rheading) * sinDistR *
-                cosLat1, cosDistR - sinLat1 * Math.sin(lat2));
-        lon2 = lon2 * radInv;
-        lon2 = lon2 > 180 ? lon2 - 360 : lon2 < -180 ? lon2 + 360 : lon2;
-        return [lat2 * radInv, lon2];
-}
-
 
 function calculateBearingOpacity(bearing_timestamp){
 	if(bearing_timestamp > latest_server_timestamp){
@@ -613,19 +472,11 @@ function doaCompassPoint(cx, cy, radius, bearingDeg){
 
 function buildDoaCompassSvg(sources){
 	var _cx = 130, _cy = 130;
-	var _ringColor = sources.length ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.06)';
-	var _labelColor = sources.length ? 'rgba(230,238,246,.4)' : 'rgba(230,238,246,.3)';
-	var _crossColor = sources.length ? 'rgba(255,255,255,.06)' : 'rgba(255,255,255,.05)';
 
-	var _svg = '<circle cx="' + _cx + '" cy="' + _cy + '" r="35" fill="none" stroke="' + _ringColor + '"></circle>';
-	_svg += '<circle cx="' + _cx + '" cy="' + _cy + '" r="70" fill="none" stroke="' + _ringColor + '"></circle>';
-	if (sources.length){
-		_svg += '<circle cx="' + _cx + '" cy="' + _cy + '" r="100" fill="none" stroke="' + _ringColor + '"></circle>';
-	} else {
-		_svg += '<circle cx="' + _cx + '" cy="' + _cy + '" r="100" fill="none" stroke="rgba(255,255,255,.15)" stroke-dasharray="4 5"></circle>';
-	}
-	_svg += '<line x1="' + _cx + '" y1="30" x2="' + _cx + '" y2="230" stroke="' + _crossColor + '"></line>';
-	_svg += '<line x1="30" y1="' + _cy + '" x2="230" y2="' + _cy + '" stroke="' + _crossColor + '"></line>';
+	// Colours come from .doa-compass, so the dial follows the theme.
+	var _svg = '<g fill="none" stroke="currentColor" stroke-opacity="0.35">' +
+		'<circle cx="130" cy="130" r="35"></circle><circle cx="130" cy="130" r="70"></circle><circle cx="130" cy="130" r="100"></circle>' +
+		'<path d="M130 30V230M30 130H230"></path></g>';
 
 	$.each(sources, function(i, entry){
 		var _halfAngle = 8;
@@ -638,14 +489,9 @@ function buildDoaCompassSvg(sources){
 		_svg += '<circle cx="' + _tip.x.toFixed(1) + '" cy="' + _tip.y.toFixed(1) + '" r="4" fill="' + entry.color + '"></circle>';
 	});
 
-	if (sources.length){
-		_svg += '<circle cx="' + _cx + '" cy="' + _cy + '" r="2.5" fill="rgba(255,255,255,.3)"></circle>';
-	}
-
-	_svg += '<text x="' + _cx + '" y="20" text-anchor="middle" fill="' + _labelColor + '" class="mono" font-size="11">N</text>';
-	_svg += '<text x="' + _cx + '" y="248" text-anchor="middle" fill="' + _labelColor + '" class="mono" font-size="11">S</text>';
-	_svg += '<text x="242" y="134" text-anchor="middle" fill="' + _labelColor + '" class="mono" font-size="11">E</text>';
-	_svg += '<text x="18" y="134" text-anchor="middle" fill="' + _labelColor + '" class="mono" font-size="11">W</text>';
+	_svg += '<circle cx="130" cy="130" r="3" fill="currentColor"></circle>' +
+		'<g class="mono" fill="currentColor" text-anchor="middle" font-size="16">' +
+		'<text x="130" y="22">N</text><text x="130" y="250">S</text><text x="244" y="136">E</text><text x="16" y="136">W</text></g>';
 
 	return '<svg class="doa-compass" width="180" height="180" viewBox="0 0 260 260">' + _svg + '</svg>';
 }
@@ -657,53 +503,42 @@ var DOA_TABS = [
 ];
 
 function buildDoaTabsHtml(){
-	var _html = '<div class="doa-tab-row pill-toggle-group">';
+	var _html = '<div class="button-select-group doa-tab-row" role="group" aria-label="Bearing tools">';
 	$.each(DOA_TABS, function(i, tab){
-		_html += '<button type="button" class="pill-toggle-btn doa-tab-btn' + (doa_panel_active_tab === tab.key ? ' is-active' : '') + '" data-doa-tab="' + tab.key + '">' + tab.label + '</button>';
+		_html += '<button type="button" class="button-select-btn doa-tab-btn' + (doa_panel_active_tab === tab.key ? ' is-active' : '') + '" data-doa-tab="' + tab.key + '">' + tab.label + '</button>';
 	});
 	_html += '</div>';
 	return _html;
 }
 
-// Header is shared by all three tabs (not just Readings, whose mockup card
-// is the only one that shows it) because the mobile expanded-sheet close
-// button lives here - dropping it on the other two tabs would leave no way
-// to collapse the sheet while EasyBearing/O'Clock is open.
-function buildDoaHeaderHtml(sources, titleOverride){
-	var _countHtml = sources ? ('<span class="doa-panel-count mono">' + sources.length + ' SOURCE' + (sources.length === 1 ? '' : 'S') + '</span>') : '';
-	return '<div class="doa-panel-header">' +
-		'<span class="doa-panel-title">' + (titleOverride || 'DOA BEARING') + '</span>' +
-		_countHtml +
-		'<button type="button" class="doa-panel-close" aria-label="Close">' + cdIcon('close', 14) + '</button>' +
-		'</div>';
-}
-
-function buildDoaReadingsBodyHtml(sources, hasSources, primary){
-	var _legendHtml = '';
-	if (hasSources){
-		$.each(sources, function(i, entry){
-			_legendHtml += '<div class="doa-legend-item">' +
-				'<span class="doa-legend-dot" style="background:' + entry.color + '"></span>' +
-				'<span class="doa-legend-label">' + escapeHtml(entry.source) + ' ' + Math.round(entry.bearing) + '&deg;</span>' +
-				'<button type="button" class="doa-legend-clear" data-source="' + escapeHtml(entry.source) + '" aria-label="Clear bearings from ' + escapeHtml(entry.source) + '" title="Clear bearings from this source">' + cdIcon('close', 12) + '</button>' +
-				'</div>';
-		});
+function buildDoaReadingsHtml(sources){
+	if (!sources.length){
+		return '<p class="doa-panel-empty">No bearings yet. Readings appear here as they arrive.</p>';
 	}
 
-	return '<div class="doa-panel-compass-wrap">' +
-			buildDoaCompassSvg(sources) +
-			(hasSources ? '' :
-				'<div class="doa-panel-empty">' +
-					'<div class="doa-panel-empty-title">No bearings yet</div>' +
-					'<div class="doa-panel-empty-sub mono">Waiting for signal&hellip;</div>' +
-				'</div>') +
-		'</div>' +
-		(hasSources ? '<div class="doa-panel-legend">' + _legendHtml + '</div>' : '') +
+	var _legendHtml = sources.map(function(entry){
+		return '<div class="doa-legend-item">' +
+			'<span class="doa-legend-dot" style="background:' + entry.color + '"></span>' +
+			'<span class="doa-legend-label">' + escapeHtml(entry.source) + '</span>' +
+			'<span class="mono">' + Math.round(entry.bearing) + '&deg;</span>' +
+			'<button type="button" class="icon-btn doa-legend-clear" data-source="' + escapeHtml(entry.source) + '" aria-label="Clear bearings from ' + escapeHtml(entry.source) + '" title="Clear bearings from this source">' + cdIcon('close', 14) + '</button>' +
+			'</div>';
+	}).join('');
+
+	function _statHtml(label, value, unit){
+		var _text = typeof value === 'number' ? value.toFixed(0) + unit : '&mdash;';
+		return '<div><div class="telem-readout-label">' + label + '</div><div class="telem-readout-value mono">' + _text + '</div></div>';
+	}
+
+	// The most recently heard source.
+	var _primary = sources[0];
+	return buildDoaCompassSvg(sources) +
 		'<div class="doa-panel-stats">' +
-			'<div class="doa-stat"><div class="doa-stat-label">BRG</div><div class="doa-stat-value doa-stat-value--accent mono">' + (primary ? (Math.round(primary.bearing) + '&deg;') : '&mdash;') + '</div></div>' +
-			'<div class="doa-stat"><div class="doa-stat-label">CONF</div><div class="doa-stat-value mono">' + (primary && typeof primary.confidence === 'number' ? (primary.confidence.toFixed(0) + '%') : '&mdash;') + '</div></div>' +
-			'<div class="doa-stat"><div class="doa-stat-label">PWR</div><div class="doa-stat-value mono">' + (primary && typeof primary.power === 'number' ? (primary.power.toFixed(0) + 'dBm') : '&mdash;') + '</div></div>' +
-		'</div>';
+			_statHtml('Bearing', _primary.bearing, '&deg;') +
+			_statHtml('Confidence', _primary.confidence, '%') +
+			_statHtml('Power', _primary.power, '<span class="unit"> dBm</span>') +
+		'</div>' +
+		'<div class="doa-panel-legend">' + _legendHtml + '</div>';
 }
 
 // Shared by the EasyBearing/O'Clock tabs: both submit via add_manual_bearing,
@@ -719,12 +554,12 @@ function buildDoaLocationWarningHtml(message){
 				'<div class="doa-warning-sub">' + (message || 'A bearing needs your position to be recorded. Enable sharing to continue.') + '</div>' +
 			'</div>' +
 		'</div>' +
-		'<button type="button" id="doaEnableLocationBtn" class="doa-warning-btn">Enable Location Sharing</button>' +
+		'<button type="button" id="doaEnableLocationBtn" class="btn btn-primary">Enable location sharing</button>' +
 		'</div>';
 }
 
 // EasyBearing submits an *absolute* bearing anchored at the tracked chase
-// car's position (same source manualBearing() below already uses) - unlike
+// car's position - unlike
 // the standalone /bearing page, that position can come from the car's own
 // hardware GPS feed, not just this browser's device location, so the gate
 // here is "do we know where the car is" rather than my_device_position_active.
@@ -761,7 +596,8 @@ function updateDoaEbDialUI(){
 }
 
 function setDoaEbBearing(value){
-	doa_eb_bearing = ((value % 360) + 360) % 360;
+	// Whole degrees, so what is sent is exactly what the dial shows.
+	doa_eb_bearing = (Math.round(value) % 360 + 360) % 360;
 	updateDoaEbDialUI();
 }
 
@@ -774,23 +610,28 @@ function doaEbAngleFromPointer(evt, svgEl){
 	return ((_deg % 360) + 360) % 360;
 }
 
+// Send a bearing from the panel, calling onSent once the server confirms it.
+// index.html reports rejections, for this and every other way of sending one.
+function sendDoaBearing(fields, onSent){
+	emitManualBearing(fields, function(result){
+		if (result === 'sent'){
+			onSent();
+		} else if (result === 'no_reply'){
+			showAppToast('No reply from the server. Check the map before resending.', 5000);
+		}
+	});
+}
+
 function sendDoaEasyBearing(){
-	var _bearing_info = {
-		'type': 'BEARING',
-		'bearing_type': 'absolute',
-		'source': 'EasyBearing',
-		'latitude': chase_car_position.latest_data[0],
-		'longitude': chase_car_position.latest_data[1],
-		'bearing': doa_eb_bearing
-	};
-	if (typeof my_car_client_id !== 'undefined'){
-		_bearing_info.client_id = my_car_client_id;
-		_bearing_info.name = (typeof getMyCarName === 'function' && getMyCarName()) || undefined;
-	}
-	socket.emit('add_manual_bearing', _bearing_info);
-	if (typeof showAppToast === 'function'){
-		showAppToast('Bearing sent · ' + Math.round(doa_eb_bearing) + '°');
-	}
+	var _bearing = doa_eb_bearing;
+	sendDoaBearing({
+		bearing_type: 'absolute',
+		latitude: chase_car_position.latest_data[0],
+		longitude: chase_car_position.latest_data[1],
+		bearing: _bearing
+	}, function(){
+		showAppToast('Bearing sent · ' + _bearing + '°');
+	});
 }
 
 function buildDoaEasyBearingHtml(){
@@ -801,33 +642,30 @@ function buildDoaEasyBearingHtml(){
 	var _nudgeDeltas = [-10, -5, -1, 1, 5, 10];
 	var _nudgeHtml = '';
 	$.each(_nudgeDeltas, function(i, d){
-		_nudgeHtml += '<button type="button" class="doa-eb-nudge-btn mono" data-delta="' + d + '">' + (d > 0 ? '+' : '−') + Math.abs(d) + '&deg;</button>';
+		_nudgeHtml += '<button type="button" class="btn mono doa-eb-nudge-btn" data-delta="' + d + '">' + (d > 0 ? '+' : '−') + Math.abs(d) + '&deg;</button>';
 	});
 
 	return '<div class="doa-eb-wrap">' +
 		'<div class="doa-eb-dial-wrap" id="doaEbDialWrap">' +
 			'<svg id="doaEbDialSvg" class="doa-eb-dial-svg" viewBox="0 0 300 300">' +
-				'<circle cx="150" cy="150" r="60" fill="none" stroke="rgba(255,255,255,.08)"></circle>' +
-				'<circle cx="150" cy="150" r="100" fill="none" stroke="rgba(255,255,255,.08)"></circle>' +
-				'<circle cx="150" cy="150" r="135" fill="none" stroke="rgba(255,255,255,.1)"></circle>' +
-				'<line x1="150" y1="15" x2="150" y2="285" stroke="rgba(255,255,255,.06)"></line>' +
-				'<line x1="15" y1="150" x2="285" y2="150" stroke="rgba(255,255,255,.06)"></line>' +
+				'<g fill="none" stroke="currentColor" stroke-opacity="0.35">' +
+					'<circle cx="150" cy="150" r="60"></circle><circle cx="150" cy="150" r="100"></circle><circle cx="150" cy="150" r="135"></circle>' +
+					'<path d="M150 15V285M15 150H285"></path>' +
+				'</g>' +
+				'<g class="mono" fill="currentColor" text-anchor="middle" font-size="18">' +
+					'<text x="150" y="41">N</text><text x="150" y="274">S</text><text x="267" y="156">E</text><text x="33" y="156">W</text>' +
+				'</g>' +
 				'<g id="doaEbDialHandle" transform="rotate(' + doa_eb_bearing + ' 150 150)">' +
 					'<line x1="150" y1="150" x2="150" y2="30" stroke="#FFCB05" stroke-width="3"></line>' +
 					'<circle cx="150" cy="30" r="12" fill="#FFCB05" stroke="#0a0d16" stroke-width="3"></circle>' +
 				'</g>' +
-				'<circle cx="150" cy="150" r="4" fill="rgba(255,255,255,.4)"></circle>' +
-				'<text x="150" y="32" text-anchor="middle" fill="rgba(230,238,246,.45)" class="mono" font-size="11">N</text>' +
-				'<text x="150" y="270" text-anchor="middle" fill="rgba(230,238,246,.45)" class="mono" font-size="11">S</text>' +
-				'<text x="266" y="154" text-anchor="middle" fill="rgba(230,238,246,.45)" class="mono" font-size="11">E</text>' +
-				'<text x="32" y="154" text-anchor="middle" fill="rgba(230,238,246,.45)" class="mono" font-size="11">W</text>' +
 			'</svg>' +
 			'<div id="doaEbDialReadout" class="doa-eb-dial-readout mono">' + doaFormatBearing(doa_eb_bearing) + '</div>' +
 		'</div>' +
 		'<div class="doa-eb-nudge-row">' + _nudgeHtml + '</div>' +
-		'<button type="button" id="doaEbSendBtn" class="doa-eb-send-btn">' +
-			cdIcon('send', 14) +
-			'Send Bearing' +
+		'<button type="button" id="doaEbSendBtn" class="btn btn-primary">' +
+			cdIcon('send', 16) +
+			'Send bearing' +
 		'</button>' +
 		'</div>';
 }
@@ -835,7 +673,7 @@ function buildDoaEasyBearingHtml(){
 function updateDoaOclockLastReadout(){
 	if (doa_oclock_last_value === null) return;
 	$('#doaOclockLastValue').text(doa_oclock_last_value + '° (' + doa_oclock_last_clock + " o'clock)");
-	$('#doaOclockLastAge').text('· ' + doaFormatAge(doa_oclock_last_time));
+	$('#doaOclockLastAge').text('· ' + doaFormatAge(doa_oclock_last_time) + ' ago');
 	$('#doaOclockLast').show();
 }
 
@@ -845,20 +683,17 @@ function updateDoaOclockLastReadout(){
 // why a wholesale rebuild is avoided here. Only forces a rebuild on the rare
 // edge where the Fox chip itself needs to appear/disappear.
 function updateDoaOclockDynamic(){
-	var _currentSeq = (typeof getCurrentSeqNumber === 'function') ? getCurrentSeqNumber() : -1;
-	var _chipShouldShow = timeSeqEnabled && _currentSeq >= 0;
+	var _fox = getActiveFox(chase_config, Date.now());
 	var $chip = $('#doaOclockFoxChip');
 
-	if (_chipShouldShow !== ($chip.length > 0)){
+	if ((_fox !== null) !== ($chip.length > 0)){
 		doa_panel_built_tab = null;
 		renderDoaPanel();
 		return;
 	}
 
-	if (_chipShouldShow){
-		var _current_time = Date.now();
-		var _seqtime = timeSeqActive - ((_current_time - timeSeqTimes[_currentSeq]) % (timeSeqCycle * 1000)) / 1000.0;
-		$('#doaOclockFoxChipText').text('FOX ' + _currentSeq + ' · ' + _seqtime.toFixed(1) + 's');
+	if (_fox){
+		$('#doaOclockFoxChipText').text('FOX ' + _fox.index + ' · ' + _fox.remaining.toFixed(1) + 's');
 	}
 
 	updateDoaOclockLastReadout();
@@ -870,12 +705,12 @@ function buildDoaOclockHtml(){
 	}
 
 	var _foxHtml = '';
-	var _currentSeq = (typeof getCurrentSeqNumber === 'function') ? getCurrentSeqNumber() : -1;
-	if (timeSeqEnabled && _currentSeq >= 0){
-		_foxHtml = '<div class="doa-oclock-fox-row"><div id="doaOclockFoxChip" class="doa-oclock-fox-chip mono">' +
+	var _fox = getActiveFox(chase_config, Date.now());
+	if (_fox){
+		_foxHtml = '<div id="doaOclockFoxChip" class="doa-oclock-fox-chip mono">' +
 			cdIcon('clock', 12) +
-			'<span id="doaOclockFoxChipText">FOX ' + _currentSeq + '</span>' +
-			'</div></div>';
+			'<span id="doaOclockFoxChipText">FOX ' + _fox.index + '</span>' +
+			'</div>';
 	}
 
 	var _ringButtonsHtml = '';
@@ -884,31 +719,28 @@ function buildDoaOclockHtml(){
 		var _rad = _bearing * Math.PI / 180;
 		var _left = 50 + 43 * Math.sin(_rad);
 		var _top = 50 - 43 * Math.cos(_rad);
-		_ringButtonsHtml += '<button type="button" class="doa-oclock-btn mono' + (i === 12 ? ' doa-oclock-btn--twelve' : '') + '" style="left:' + _left + '%;top:' + _top + '%" data-bearing="' + _bearing + '" data-clock="' + i + '" aria-label="Signal at ' + i + " o'clock\">" + i + '</button>';
+		_ringButtonsHtml += '<button type="button" class="doa-oclock-btn mono" style="left:' + _left + '%;top:' + _top + '%" data-bearing="' + _bearing + '" data-clock="' + i + '" aria-label="Signal at ' + i + " o'clock\">" + i + '</button>';
 	}
 
 	var _headingVal = (typeof chase_car_position !== 'undefined' && typeof chase_car_position.heading === 'number') ? (Math.round(chase_car_position.heading) + '&deg;') : '&mdash;';
 
-	var _lastHtml = '<div id="doaOclockLast" class="doa-oclock-last mono"' + (doa_oclock_last_value === null ? ' style="display:none;"' : '') + '>' +
+	var _lastHtml = '<div id="doaOclockLast" class="doa-oclock-last"' + (doa_oclock_last_value === null ? ' style="display:none;"' : '') + '>' +
 		'<span>Last:</span>' +
-		'<span id="doaOclockLastValue" class="doa-oclock-last-value">' + (doa_oclock_last_value !== null ? (doa_oclock_last_value + '&deg; (' + doa_oclock_last_clock + " o'clock)") : '') + '</span>' +
+		'<span id="doaOclockLastValue" class="doa-oclock-last-value mono">' + (doa_oclock_last_value !== null ? (doa_oclock_last_value + '&deg; (' + doa_oclock_last_clock + " o'clock)") : '') + '</span>' +
 		'<span id="doaOclockLastAge" class="doa-oclock-last-age"></span>' +
 		'</div>';
 
 	return '<div class="doa-oclock-wrap">' +
 		_foxHtml +
 		'<div class="doa-oclock-ring">' +
-			'<svg class="doa-oclock-ring-svg" width="172" height="172" viewBox="0 0 400 400">' +
-				'<circle cx="200" cy="200" r="178" fill="rgba(255,255,255,.03)" stroke="rgba(255,255,255,.1)"></circle>' +
-				'<circle cx="200" cy="200" r="130" fill="none" stroke="rgba(255,255,255,.06)"></circle>' +
-				'<line x1="200" y1="200" x2="200" y2="53" stroke="#6f9fd8" stroke-width="4"></line>' +
-				'<polygon points="200,40 190,60 210,60" fill="#6f9fd8"></polygon>' +
-				'<circle cx="200" cy="200" r="7" fill="#e6eef6"></circle>' +
+			'<svg class="doa-oclock-ring-svg" viewBox="0 0 400 400">' +
+				'<circle cx="200" cy="200" r="172" fill="none" stroke="currentColor" stroke-opacity="0.35"></circle>' +
+				'<path class="doa-oclock-ahead" d="M200 74 186 104H214Z"></path>' +
 			'</svg>' +
 			_ringButtonsHtml +
 			'<div class="doa-oclock-heading">' +
-				'<div class="doa-oclock-heading-label mono">HDG</div>' +
-				'<div id="doaOclockHeadingValue" class="doa-oclock-heading-value mono">' + _headingVal + '</div>' +
+				'<div class="telem-readout-label">Heading</div>' +
+				'<div id="doaOclockHeadingValue" class="telem-readout-value mono">' + _headingVal + '</div>' +
 			'</div>' +
 		'</div>' +
 		_lastHtml +
@@ -920,8 +752,6 @@ function renderDoaPanel(){
 	if ($panel.length === 0) return;
 
 	var _sources = getActiveDoaSources();
-	var _hasSources = _sources.length > 0;
-	var _primary = _hasSources ? _sources[0] : null;
 
 	// Keep the mobile collapsed pill's source count fresh regardless of which
 	// tab is open, without touching the rest of the panel.
@@ -935,33 +765,31 @@ function renderDoaPanel(){
 		// sitting on one of these tabs.
 		var _warningNow = doaTabNeedsLocationWarning(doa_panel_active_tab);
 		if (_warningNow === doa_panel_built_warning){
-			$panel.toggleClass('doa-panel-empty-state', !_hasSources);
 			return;
 		}
 		doa_panel_built_tab = null;
 	}
 
-	var _collapsedHtml = '<div class="doa-panel-collapsed">' +
-		cdIcon('bearing', 14) +
-		'<span class="mono">DOA &middot; <span class="doa-collapsed-count">' + _sources.length + '</span></span>' +
-		'</div>';
-
 	var _contentHtml;
 	if (doa_panel_active_tab === 'easybearing'){
-		_contentHtml = buildDoaHeaderHtml(null, 'EASYBEARING') + buildDoaEasyBearingHtml();
+		_contentHtml = buildDoaEasyBearingHtml();
 	} else if (doa_panel_active_tab === 'oclock'){
-		_contentHtml = buildDoaHeaderHtml(null, "O'CLOCK") + buildDoaOclockHtml();
+		_contentHtml = buildDoaOclockHtml();
 	} else {
-		_contentHtml = buildDoaHeaderHtml(_sources) + buildDoaReadingsBodyHtml(_sources, _hasSources, _primary);
+		_contentHtml = buildDoaReadingsHtml(_sources);
 	}
-
-	var _bodyHtml = '<div class="doa-panel-full">' + buildDoaTabsHtml() + _contentHtml + '</div>';
 
 	doa_panel_built_tab = doa_panel_active_tab;
 	doa_panel_built_warning = doaTabNeedsLocationWarning(doa_panel_active_tab);
 
-	$panel.toggleClass('doa-panel-empty-state', !_hasSources);
-	$panel.html('<div class="doa-panel-backdrop"></div>' + _collapsedHtml + _bodyHtml);
+	$panel.html(
+		'<div class="doa-panel-backdrop"></div>' +
+		'<button type="button" class="doa-panel-collapsed" aria-label="Show bearings">' + cdIcon('bearing', 18) +
+			'DOA <span class="doa-collapsed-count mono">' + _sources.length + '</span></button>' +
+		'<div class="doa-panel-full">' +
+			'<div class="doa-panel-header"><span class="doa-panel-title">DOA bearings</span>' +
+			'<button type="button" class="icon-btn doa-panel-close" aria-label="Close bearings">' + cdIcon('close', 16) + '</button></div>' +
+			buildDoaTabsHtml() + _contentHtml + '</div>');
 }
 
 $(document).on('click', '.doa-tab-btn', function(e){
@@ -1018,22 +846,12 @@ $(document).on('click', '.doa-oclock-btn', function(e){
 	var _bearing = parseInt($btn.attr('data-bearing'), 10);
 	var _clockLabel = $btn.attr('data-clock');
 
-	var _bearing_info = {
-		'type': 'BEARING',
-		'bearing_type': 'relative',
-		'source': 'EasyBearing',
-		'bearing': _bearing
-	};
-	if (typeof my_car_client_id !== 'undefined'){
-		_bearing_info.client_id = my_car_client_id;
-		_bearing_info.name = (typeof getMyCarName === 'function' && getMyCarName()) || undefined;
-	}
-	socket.emit('add_manual_bearing', _bearing_info);
-
-	doa_oclock_last_value = _bearing;
-	doa_oclock_last_clock = _clockLabel;
-	doa_oclock_last_time = Date.now();
-	updateDoaOclockLastReadout();
+	sendDoaBearing({bearing_type: 'relative', bearing: _bearing}, function(){
+		doa_oclock_last_value = _bearing;
+		doa_oclock_last_clock = _clockLabel;
+		doa_oclock_last_time = Date.now();
+		updateDoaOclockLastReadout();
+	});
 });
 
 // Refresh the O'Clock tab's Fox countdown / "sent Ns ago" readout every
@@ -1046,15 +864,9 @@ setInterval(function(){
 }, 1000);
 
 $(document).on('click', '.doa-panel-collapsed', function(){
-	doa_panel_expanded = true;
 	$('#doaBearingPanel').addClass('doa-expanded');
 });
-$(document).on('click', '.doa-panel-close', function(){
-	doa_panel_expanded = false;
-	$('#doaBearingPanel').removeClass('doa-expanded');
-});
-$(document).on('click', '.doa-panel-backdrop', function(){
-	doa_panel_expanded = false;
+$(document).on('click', '.doa-panel-close, .doa-panel-backdrop', function(){
 	$('#doaBearingPanel').removeClass('doa-expanded');
 });
 
@@ -1090,147 +902,7 @@ $(document).on('click', '.doa-legend-clear', function(e){
 // when no new bearings are arriving.
 setInterval(function(){ renderDoaPanel(); }, 5000);
 
-
-function manualBearing(){
-	current_bearing = parseFloat($('#bearingManualEntry').val());
-
-	_bearing_info = {
-		'type': 'BEARING',
-		'bearing_type': 'absolute',
-		'source': 'EasyBearing',
-		'latitude': chase_car_position.latest_data[0],
-		'longitude': chase_car_position.latest_data[1],
-		'bearing': current_bearing
-	};
-	// The server appends our name to 'source' (keeping the "EasyBearing"
-	// prefix intact, since manual_bearing_sources above matches on it) so
-	// bearings from different people are distinguishable on the map.
-	if (typeof my_car_client_id !== 'undefined'){
-		_bearing_info.client_id = my_car_client_id;
-		_bearing_info.name = (typeof getMyCarName === 'function' && getMyCarName()) || undefined;
-	}
-
-	socket.emit('add_manual_bearing', _bearing_info);
-}
-
-
-
-function updateTimeSeqStatus(){
-	// Update text indicating which sequence number is active.
-	var _current_seq = getCurrentSeqNumber();
-	if(_current_seq >= 0 ){
-		var _timeseqtext = "Current Active: " + _current_seq + "<br>";
-	} else {
-		var _timeseqtext = "Current Active: None<br>";
-	}
-	for (var n=0; n<4; n++){
-		if(timeSeqTimes[n] > 0){
-			timeseq_hms = new Date(timeSeqTimes[n]);
-			_timeseqtext += "Fox "+n+": " + timeseq_hms.toLocaleTimeString() + "<br>";
-			$("#timeSeqSet" + n).css("background-color", "#00FF00");
-		}else if (timeSeqTimes[n] < 0){
-			_timeseqtext += "Fox "+n+": Not Set<br>";
-			$("#timeSeqSet" + num).css("background-color", "#FF0000");
-		} else {
-			_timeseqtext += "Fox "+n+": Not Set<br>";
-			$("#timeSeqSet" + n).css("background-color", "buttonface");
-		}
-	}
-
-	$("#timeSeqStatus").html(_timeseqtext);
-}
-
 function updateTimeSeqClock(){
-	if(timeSeqEnabled == true){
-		var _current_seq = getCurrentSeqNumber();
-		if( _current_seq >= 0 ){
-
-			var _current_time = Date.now();
-			var _seqtime = timeSeqActive - ((_current_time - timeSeqTimes[_current_seq]) % (timeSeqCycle*1000))/1000.0;
-
-			$('#timeseq_notice').text("Fox " + _current_seq + ": " + _seqtime.toFixed(1));
-
-		} else {
-			$('#timeseq_notice').text("");
-		}
-
-	} else {
-		$('#timeseq_notice').text("");
-	}
-}
-
-function getCurrentSeqNumber(offset_seconds){
-	// Determine the current transmitter number, based on current time and the timeSeqTimes.
-	// Optional offset_seconds argument, to enable testing times slightly into the future.
-
-	if (typeof offset_seconds === 'undefined') {
-		offset_seconds = 0;
-	}
-
-	var _current_time = Date.now() + offset_seconds*1000;
-
-	if(timeSeqTimes[0] > 0){
-		if ((_current_time - timeSeqTimes[0]) % (timeSeqCycle*1000) < timeSeqActive*1000){
-			return 0
-		}
-	}
-	if(timeSeqTimes[1] > 0){
-		if ((_current_time - timeSeqTimes[1]) % (timeSeqCycle*1000) < timeSeqActive*1000){
-			return 1
-		}
-	}
-	if(timeSeqTimes[2] > 0){
-		if ((_current_time - timeSeqTimes[2]) % (timeSeqCycle*1000) < timeSeqActive*1000){
-			return 2
-		}
-	}
-	if(timeSeqTimes[3] > 0){
-		if ((_current_time - timeSeqTimes[3]) % (timeSeqCycle*1000) < timeSeqActive*1000){
-			return 3
-		}
-	}
-	return -1;
-}
-
-function setTimeSeq(num){
-	
-	if (num>= 0){
-		timeSeqEnabled = true;
-		$("#timeSeqEnabled").prop('checked', true);
-		// Check we arent currently in the middle of a transmit period
-		if (getCurrentSeqNumber() < 0 && getCurrentSeqNumber(timeSeqActive)){
-			// Update
-			timeSeqTimes[num] = Date.now();
-			// Set button color to green.
-			$("#timeSeqSet" + num).css("background-color", "#00FF00");
-		} else {
-			timeSeqTimes[num] = -1;
-			// Set button color to red.
-			$("#timeSeqSet" + num).css("background-color", "#FF0000");
-		}
-	} else {
-		timeSeqEnabled = false;
-		$("#timeSeqEnabled").prop('checked', false);
-		timeSeqTimes = [0,0,0,0];
-		$("#timeSeqSet0").css("background-color", "buttonface");
-		$("#timeSeqSet1").css("background-color", "buttonface");
-		$("#timeSeqSet2").css("background-color", "buttonface");
-		$("#timeSeqSet3").css("background-color", "buttonface");
-	}
-	updateTimeSeqStatus();
-	clientSettingsUpdate();
-}
-
-function toggleTimeSeqEnabled(){
-	// Enable-disable time sequenced transmitters.
-	var _time_seq_enabled = getCheckboxState("timeSeqEnabled", false);
-
-	if (_time_seq_enabled == true){
-		// Enable time-sequenced transmitters.
-		timeSeqEnabled = true;
-	} else {
-		// Disable time-sequenced transmitters.
-		timeSeqEnabled = false;
-	}
-	clientSettingsUpdate();
+	var _fox = getActiveFox(chase_config, Date.now());
+	$('#timeseq_notice').text(_fox ? 'Fox ' + _fox.index + ': ' + _fox.remaining.toFixed(1) : '');
 }

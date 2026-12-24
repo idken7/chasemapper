@@ -315,6 +315,10 @@ def _get_osrm_base_url():
     return base_url.rstrip("/")
 
 
+class NoRoadRoute(Exception):
+    """OSRM answered, but no road connects the two points (e.g. a landing at sea)."""
+
+
 def _fetch_osrm_route(start_lat, start_lon, end_lat, end_lon, timeout_s=8.0):
     """Fetch driving route(s) from OSRM and return the full routes list.
 
@@ -335,6 +339,9 @@ def _fetch_osrm_route(start_lat, start_lon, end_lat, end_lon, timeout_s=8.0):
         "annotations": "distance,duration",
     }
     resp = requests.get(url, params=params, timeout=timeout_s)
+    # OSRM reports an unroutable pair as HTTP 400 with one of these codes.
+    if resp.status_code == 400 and resp.json().get("code") in ("NoRoute", "NoSegment"):
+        raise NoRoadRoute()
     resp.raise_for_status()
     data = resp.json()
     routes = data.get("routes", []) if isinstance(data, dict) else []
@@ -931,12 +938,25 @@ def api_route():
                 "alternatives": alternatives,
             }
         ), 200
+    except NoRoadRoute:
+        return flask.jsonify({"error": "no road route to that point"}), 422
     except requests.RequestException:
         logging.exception("OSRM request failed")
         return flask.jsonify({"error": "routing backend unavailable"}), 502
     except Exception:
         logging.exception("Route computation failed")
         return flask.jsonify({"error": "route computation failed"}), 500
+
+
+@app.route('/api/route', methods=['DELETE'])
+def api_clear_route():
+    """Forget the route stored for `client_id`, so /api/mobile_state stops returning it."""
+    client_id = flask.request.args.get("client_id")
+    if not client_id:
+        return flask.jsonify({"error": "client_id required"}), 400
+    with client_routes_lock:
+        client_routes.pop(client_id, None)
+    return flask.jsonify({"status": "ok"}), 200
 
 
 @app.route('/api/mobile_state', methods=['GET'])

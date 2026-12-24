@@ -17,32 +17,43 @@ function fakeSocket(connected) {
 
 beforeEach(() => {
   document.body.innerHTML =
-    '<span id="serverStatusLabel" class="server-status-connecting">CONNECTING</span>' +
-    '<span id="chaserCountLabel">3 connected</span>';
+    '<span id="serverStatusLabel" class="server-status-connecting">Connecting</span>' +
+    '<span id="chaserCountLabel">3 connected</span>' +
+    '<div id="connectionNotice" hidden></div>';
 });
 
 const label = () => document.getElementById('serverStatusLabel');
 const count = () => document.getElementById('chaserCountLabel');
+const notice = () => document.getElementById('connectionNotice');
 
 describe('updateServerConnectionDisplay', () => {
-  test('LIVE only while connected, and keeps the connected count', () => {
+  test('Live only while connected, and keeps the connected count', () => {
     updateServerConnectionDisplay('live');
-    expect(label().textContent).toBe('LIVE');
+    expect(label().textContent).toBe('Live');
     expect(label().classList.contains('server-status-live')).toBe(true);
     expect(label().classList.contains('server-status-connecting')).toBe(false);
     expect(count().textContent).toBe('3 connected');
   });
 
-  test('offline replaces LIVE and blanks the stale count', () => {
+  test('offline replaces Live and blanks the stale count', () => {
     updateServerConnectionDisplay('offline');
-    expect(label().textContent).toBe('OFFLINE');
+    expect(label().textContent).toBe('Offline');
     expect(label().classList.contains('server-status-offline')).toBe(true);
-    expect(count().textContent).toBe('—');
+    expect(count().textContent).toBe('');
+  });
+
+  test('the map notice stays up through retries and clears once live', () => {
+    updateServerConnectionDisplay('offline');
+    updateServerConnectionDisplay('connecting');
+    expect(notice().hidden).toBe(false);
+    expect(notice().textContent).toContain('Not connected');
+    updateServerConnectionDisplay('live');
+    expect(notice().hidden).toBe(true);
   });
 
   test('ignores unknown states', () => {
     updateServerConnectionDisplay('bogus');
-    expect(label().textContent).toBe('CONNECTING');
+    expect(label().textContent).toBe('Connecting');
   });
 });
 
@@ -51,24 +62,24 @@ describe('registerSocketStatusHandlers', () => {
     const sock = fakeSocket(false);
     registerSocketStatusHandlers(sock);
     sock.fire('connect');
-    expect(label().textContent).toBe('LIVE');
+    expect(label().textContent).toBe('Live');
     sock.fire('disconnect');
-    expect(label().textContent).toBe('OFFLINE');
+    expect(label().textContent).toBe('Offline');
     sock.fireIo('reconnect_attempt', 1);
-    expect(label().textContent).toBe('CONNECTING');
+    expect(label().textContent).toBe('Connecting');
   });
 
-  test('a refused connection shows KEY NEEDED; other errors show OFFLINE', () => {
+  test('a refused connection shows Key needed; other errors show Offline', () => {
     const sock = fakeSocket(false);
     registerSocketStatusHandlers(sock);
     sock.fire('connect_error', new Error('unauthorized'));
-    expect(label().textContent).toBe('KEY NEEDED');
+    expect(label().textContent).toBe('Key needed');
     sock.fire('connect_error', new Error('xhr poll error'));
-    expect(label().textContent).toBe('OFFLINE');
+    expect(label().textContent).toBe('Offline');
   });
 
-  test('an already-connected socket shows LIVE straight away', () => {
+  test('an already-connected socket shows Live straight away', () => {
     registerSocketStatusHandlers(fakeSocket(true));
-    expect(label().textContent).toBe('LIVE');
+    expect(label().textContent).toBe('Live');
   });
 });

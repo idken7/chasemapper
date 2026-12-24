@@ -1,0 +1,51 @@
+{# Shell shared by the standalone bearing pages (/bearing and /oclock). #}
+{% from '_assets.html' import asset %}
+{% from '_icons.html' import icon %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#0a0d16">
+    <title>{{ self.title() }} &mdash; ChaseMapper</title>
+
+    <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
+    <link href="{{ asset('css/fonts.css') }}" rel="stylesheet">
+    {% block vendor_styles %}{% endblock %}
+    <link href="{{ asset('css/chasemapper.css') }}" rel="stylesheet">
+    <link href="{{ asset('css/bearing_pages.css') }}" rel="stylesheet">
+    {% block page_styles %}{% endblock %}
+
+    <script src="{{ url_for('static', filename='js/jquery-3.3.1.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/socket.io.min.js') }}"></script>
+    <!-- API key handling: must load before any AJAX request or Socket.IO connection. -->
+    <script src="{{ asset('js/auth.js') }}"></script>
+    <!-- car.js: only for this browser's identity and location sharing. -->
+    <script src="{{ asset('js/utils.js') }}"></script>
+    <script src="{{ asset('js/car.js') }}"></script>
+    <script src="{{ asset('js/bearing_pages.js') }}"></script>
+    {% block page_scripts %}{% endblock %}
+</head>
+<body class="dark-theme bp-page">
+    <header class="bp-header">
+        <a href="/" class="bp-back" aria-label="Back to map">{{ icon('chevronLeft', 22) }}</a>
+        <h1 class="bp-title">{% block title %}{% endblock %}</h1>
+    </header>
+
+    <main class="bp-stage">
+        {% block stage %}{% endblock %}
+        <div id="bpNotice" class="bp-notice" role="status">
+            {{ icon('warning', 20) }}
+            <div class="bp-notice-body">
+                <div id="bpNoticeTitle" class="bp-notice-title"></div>
+                <div id="bpNoticeDetail" class="bp-notice-detail"></div>
+                <button type="button" id="bpShareBtn" class="bp-share-btn" hidden>Share location</button>
+            </div>
+        </div>
+    </main>
+
+    <section class="bp-panel" aria-label="Bearing entry">
+        {% block panel %}{% endblock %}
+    </section>
+</body>
+</html>

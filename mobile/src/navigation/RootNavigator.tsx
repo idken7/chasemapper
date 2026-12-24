@@ -12,7 +12,7 @@ const navigationTheme: Theme = {
     background: colors.bg,
     card: colors.bg,
     text: colors.text,
-    border: colors.borderSubtle,
+    border: colors.border,
     primary: colors.accent,
   },
 };

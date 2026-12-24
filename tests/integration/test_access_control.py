@@ -265,6 +265,13 @@ def test_guarded_read_path_rejects_missing_key(app_client, monkeypatch, _no_mode
     assert resp.get_json() == {"error": "unauthorized"}
 
 
+def test_clearing_a_route_needs_the_key(app_client, monkeypatch):
+    _require_auth(monkeypatch)
+    path = "/api/route?client_id=car-a"
+    assert app_client.delete(path).status_code == 401
+    assert app_client.delete(path, headers={"X-API-Key": "s3cret-key"}).status_code == 200
+
+
 @pytest.mark.parametrize("path", _NEWLY_GUARDED_PATHS)
 def test_guarded_read_path_rejects_wrong_key(app_client, monkeypatch, _no_model_download, path):
     _require_auth(monkeypatch)
@@ -474,6 +481,8 @@ def test_route_provider_base_omits_osrm_credentials(app_client, monkeypatch):
     requested = []
 
     class _Response:
+        status_code = 200
+
         def raise_for_status(self):
             pass
 

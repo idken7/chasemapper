@@ -11,7 +11,6 @@ import {
   CIRCUIT_BREAKER_FAILURE_THRESHOLD,
   CIRCUIT_BREAKER_PAUSE_MS,
   DEVICE_POSITION_TIMEOUT_MS,
-  LATEST_ROUTE_TIMEOUT_MS,
   MOBILE_STATE_TIMEOUT_MS,
   RETRY_BASE_DELAY_MS,
   RETRY_MAX_ATTEMPTS,
@@ -46,7 +45,7 @@ function getCircuit(key: string) {
   return circuit;
 }
 
-export function isCircuitOpen(key: string): boolean {
+function isCircuitOpen(key: string): boolean {
   const circuit = getCircuit(key);
   return circuit.pausedUntil !== null && circuit.pausedUntil > Date.now();
 }
@@ -126,12 +125,12 @@ async function requestJson<T>(url: string, opts: RequestOptions): Promise<T> {
         throw new ApiError(429, body?.error ?? 'rate limited', body?.retry_after_s ?? (Number.isFinite(headerRetry) ? headerRetry : undefined));
       }
 
-      // 409: the server understood the request and deliberately declined it (e.g.
-      // /api/device_position when this client_id's car is currently owned by a live
-      // socket connection). Non-retryable, and not a sign the endpoint is unhealthy,
-      // so it must not count towards opening the circuit breaker.
-      if (res.status === 409) {
-        throw new ApiError(409, body?.error ?? 'conflict');
+      // 409/422: the server understood the request and deliberately declined it (this
+      // client_id's car is owned by a live socket connection; no road reaches the
+      // landing). Non-retryable, and not a sign the endpoint is unhealthy, so it must
+      // not count towards opening the circuit breaker.
+      if (res.status === 409 || res.status === 422) {
+        throw new ApiError(res.status, body?.error ?? 'request declined');
       }
 
       // 401/400/404: non-retryable request/auth issues.
@@ -189,24 +188,11 @@ export function postRoute(baseUrl: string, apiKey: string | null, req: RouteRequ
   });
 }
 
-export function getLatestRoute(baseUrl: string, apiKey: string | null): Promise<GeoJSON.Feature<GeoJSON.LineString>> {
-  return requestJson<GeoJSON.Feature<GeoJSON.LineString>>(`${baseUrl}/api/latest_route`, {
-    timeoutMs: LATEST_ROUTE_TIMEOUT_MS,
-    circuitKey: 'latest_route',
-    apiKey,
-  });
-}
-
-export function postLatestRoute(
-  baseUrl: string,
-  apiKey: string | null,
-  feature: GeoJSON.Feature<GeoJSON.LineString>
-): Promise<{ status: string }> {
-  return requestJson<{ status: string }>(`${baseUrl}/api/latest_route`, {
-    method: 'POST',
-    body: feature,
-    timeoutMs: LATEST_ROUTE_TIMEOUT_MS,
-    circuitKey: 'latest_route',
+export function deleteRoute(baseUrl: string, apiKey: string | null, clientId: string): Promise<{ status: string }> {
+  return requestJson<{ status: string }>(`${baseUrl}/api/route?client_id=${encodeURIComponent(clientId)}`, {
+    method: 'DELETE',
+    timeoutMs: ROUTE_TIMEOUT_MS,
+    circuitKey: 'route_delete',
     apiKey,
   });
 }

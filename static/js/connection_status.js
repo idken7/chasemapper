@@ -1,17 +1,23 @@
 //
 //   Project Horus - Browser-Based Chase Mapper - server connection badge
 //
-//   Drives the top bar's "LIVE · N connected" badge from the real Socket.IO
-//   connection state. It used to be static text, so it kept saying LIVE
+//   Drives the top bar's "Live, N connected" badge from the real Socket.IO
+//   connection state. It used to be static text, so it kept saying Live
 //   after the server became unreachable - exactly when a chaser needs to
 //   know the map has stopped updating.
 //
 
 var SERVER_STATUS_TEXT = {
-    connecting: 'CONNECTING',
-    live: 'LIVE',
-    offline: 'OFFLINE',
-    unauthorized: 'KEY NEEDED'
+    connecting: 'Connecting',
+    live: 'Live',
+    offline: 'Offline',
+    unauthorized: 'Key needed'
+};
+
+// Shown over the map: phones have no top bar to carry the badge.
+var CONNECTION_NOTICES = {
+    offline: 'Not connected. Positions are not updating.',
+    unauthorized: 'This server needs an API key. Add it in Settings.'
 };
 
 function updateServerConnectionDisplay(state){
@@ -29,11 +35,16 @@ function updateServerConnectionDisplay(state){
     }
     // The connected count only means something while we're connected; the
     // server re-sends it (presence_update) on every connect.
-    if (state !== 'live'){
-        var count = document.getElementById('chaserCountLabel');
-        if (count){
-            count.textContent = '—';
-        }
+    var count = document.getElementById('chaserCountLabel');
+    if (count && state !== 'live'){
+        count.textContent = '';
+    }
+    // The bearing pages show connection state their own way. A retry reports
+    // 'connecting', which leaves any notice up until it works.
+    var notice = document.getElementById('connectionNotice');
+    if (notice && state !== 'connecting'){
+        notice.textContent = CONNECTION_NOTICES[state] || '';
+        notice.hidden = state === 'live';
     }
 }
 

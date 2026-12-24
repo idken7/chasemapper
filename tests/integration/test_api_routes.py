@@ -36,6 +36,8 @@ def _reset_api_state(monkeypatch):
             "updated_at": None,
             "steps": None,
         }
+    with horusmapper.client_routes_lock:
+        horusmapper.client_routes.clear()
     with security.rate_limit_lock:
         security.rate_limit_buckets.clear()
 
@@ -144,6 +146,32 @@ def test_api_route_success(client):
     assert shortest["steps"] == []
 
 
+@responses.activate
+def test_api_route_delete_forgets_only_that_clients_route(client):
+    responses.add(
+        responses.GET,
+        "https://router.project-osrm.org/route/v1/driving/-83.0,39.0;-83.2,39.2",
+        json=_osrm_success_body(),
+        status=200,
+    )
+    for client_id in ("car-a", "car-b"):
+        client.post(
+            "/api/route",
+            json={"start_lat": 39.0, "start_lon": -83.0, "end_lat": 39.2, "end_lon": -83.2, "client_id": client_id},
+        )
+
+    assert client.delete("/api/route").status_code == 400
+    # Repeating a delete is harmless: Stop can be retried.
+    for _ in range(2):
+        assert client.delete("/api/route?client_id=car-a").status_code == 200
+
+    def stored_distance(client_id):
+        return client.get(f"/api/mobile_state?client_id={client_id}").get_json()["route"]["distance_m"]
+
+    assert stored_distance("car-a") is None
+    assert stored_distance("car-b") == 1234.5
+
+
 def test_api_route_invalid_coordinates(client):
     resp = client.post(
         "/api/route",
@@ -173,6 +201,29 @@ def test_api_route_osrm_unavailable_returns_502(client):
     )
 
     assert resp.status_code == 502
+    assert "error" in resp.get_json()
+
+
+@pytest.mark.parametrize(
+    "osrm_code,expected_status",
+    # Any other 400 is a fault in our request, not an unreachable landing.
+    [("NoRoute", 422), ("NoSegment", 422), ("InvalidQuery", 502)],
+)
+@responses.activate
+def test_api_route_no_road_to_landing_returns_422(client, osrm_code, expected_status):
+    responses.add(
+        responses.GET,
+        "https://router.project-osrm.org/route/v1/driving/-83.0,39.0;-18.8,67.6",
+        json={"code": osrm_code, "message": "from OSRM"},
+        status=400,
+    )
+
+    resp = client.post(
+        "/api/route",
+        json={"start_lat": 39.0, "start_lon": -83.0, "end_lat": 67.6, "end_lon": -18.8},
+    )
+
+    assert resp.status_code == expected_status
     assert "error" in resp.get_json()
 
 

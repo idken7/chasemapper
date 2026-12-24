@@ -13,7 +13,26 @@ global.syncBearingLineOnCesium = jest.fn();
 global.removeBearingLineOnCesium = jest.fn();
 
 loadScript('utils.js');
+// car.js sends the bearings (emitManualBearing) with this browser's identity.
+loadScript('car.js');
 loadScript('bearings.js');
+
+// Normally filled in by settings.js.
+global.chase_config = { time_seq_enabled: false };
+
+// Records emits; tests answer them through reject()/ack().
+function fakeSocket() {
+  const handlers = [];
+  const emit = jest.fn();
+  return {
+    emit,
+    on: (evt, fn) => handlers.push(fn),
+    off: (evt, fn) => handlers.splice(handlers.indexOf(fn), 1),
+    reject: (reason) => handlers.slice().forEach((fn) => fn({ reason })),
+    ack: () => emit.mock.calls[emit.mock.calls.length - 1][2](),
+    handlers,
+  };
+}
 
 describe('bearingSourceElementId', () => {
   test('sanitizes special characters (jQuery ID selector syntax) out of a free-text source name', () => {
@@ -214,11 +233,10 @@ describe('renderDoaPanel', () => {
     renderDoaPanel();
     const $panel = $('#doaBearingPanel');
 
-    expect($panel.hasClass('doa-panel-empty-state')).toBe(true);
     expect($panel.html()).toContain('No bearings yet');
-    expect($panel.html()).toContain('0 SOURCES');
-    // BRG/CONF/PWR stats fall back to an em-dash when there's no primary source.
-    expect($panel.find('.doa-stat-value--accent').text()).toContain('—');
+    // No dial or figures to read until there is a bearing.
+    expect($panel.find('.doa-compass, .doa-panel-stats')).toHaveLength(0);
+    expect($panel.find('.doa-collapsed-count').text()).toBe('0');
   });
 
   test('renders the primary source stats and a legend row per active source', () => {
@@ -230,10 +248,9 @@ describe('renderDoaPanel', () => {
     renderDoaPanel();
     const $panel = $('#doaBearingPanel');
 
-    expect($panel.hasClass('doa-panel-empty-state')).toBe(false);
-    expect($panel.html()).toContain('2 SOURCES');
+    expect($panel.find('.doa-collapsed-count').text()).toBe('2');
     // The most recently-heard source (timestamp 960 = yagi-2) is primary.
-    expect($panel.find('.doa-stat-value--accent').text()).toContain('45');
+    expect($panel.find('.telem-readout-value').first().text()).toContain('45');
     expect($panel.find('.doa-legend-item')).toHaveLength(2);
   });
 });
@@ -247,7 +264,6 @@ describe('addBearing / removeBearings / bearingUpdate', () => {
     window.bearing_weight = 1.0;
     window.manual_bearing_weight = 5.0;
     window.bearing_confidence_threshold = 5.0;
-    window.timeSeqEnabled = false;
     syncBearingLineOnCesium.mockClear();
     removeBearingLineOnCesium.mockClear();
   });
@@ -273,6 +289,16 @@ describe('addBearing / removeBearings / bearingUpdate', () => {
     expect(bearing_sources).toContain('yagi-1');
     expect($('#' + bearingSourceElementId('yagi-1')).length).toBe(1);
     expect($('#' + bearingSourceElementId('yagi-1')).prop('checked')).toBe(true);
+  });
+
+  test('names the transmitter on air in the source while time sequencing is on', () => {
+    window.chase_config = {
+      time_seq_enabled: true, time_seq_active: 25, time_seq_cycle: 120, time_seq_times: [0, Date.now(), 0, 0],
+    };
+    addBearing('100.00', basicBearing(), false);
+    window.chase_config = { time_seq_enabled: false };
+
+    expect(bearing_store['100.00'].source).toBe('yagi-1_Fox1');
   });
 
   test('a manual-bearing source (matching manual_bearing_sources) gets the thicker manual weight', () => {
@@ -384,7 +410,6 @@ describe('DOA panel tabs', () => {
     window.doa_panel_built_warning = false;
     window.chase_car_position = { latest_data: [-35.0, 138.0], heading: 90 };
     window.my_device_position_active = true;
-    window.timeSeqEnabled = false;
   });
 
   test('defaults to the Readings tab, marked active in the tab strip', () => {
@@ -392,7 +417,7 @@ describe('DOA panel tabs', () => {
     const $panel = $('#doaBearingPanel');
 
     expect($panel.find('.doa-tab-btn[data-doa-tab="readings"]').hasClass('is-active')).toBe(true);
-    expect($panel.find('.doa-panel-compass-wrap').length).toBe(1);
+    expect($panel.find('.doa-panel-empty').length).toBe(1);
   });
 
   test('clicking a tab swaps the panel content in place', () => {
@@ -459,7 +484,7 @@ describe('EasyBearing dial', () => {
     window.chase_car_position = { latest_data: [-35.0, 138.0], heading: 90 };
     window.my_car_client_id = 'client-1';
     window.getMyCarName = () => 'VK5QI';
-    window.socket = { emit: jest.fn() };
+    window.socket = fakeSocket();
     window.showAppToast = jest.fn();
     window.doa_eb_bearing = 0;
     renderDoaPanel();
@@ -484,7 +509,32 @@ describe('EasyBearing dial', () => {
       longitude: 138.0,
       client_id: 'client-1',
       name: 'VK5QI',
-    }));
+    }), expect.any(Function));
+  });
+
+  test('says sent only once the server acknowledges', () => {
+    setDoaEbBearing(359.7); // sent as shown, in whole degrees
+    $('#doaEbSendBtn').trigger('click');
+    expect(showAppToast).not.toHaveBeenCalled();
+
+    socket.ack();
+    expect(showAppToast).toHaveBeenCalledWith('Bearing sent · 0°');
+    expect(socket.handlers).toHaveLength(0);
+  });
+
+  test('a rejected bearing is never reported as sent', () => {
+    $('#doaEbSendBtn').trigger('click');
+    socket.reject('no_known_position');
+    socket.ack();
+    expect(showAppToast).not.toHaveBeenCalled();
+  });
+
+  test('warns when the server does not reply', () => {
+    jest.useFakeTimers();
+    $('#doaEbSendBtn').trigger('click');
+    jest.advanceTimersByTime(BEARING_ACK_TIMEOUT_MS);
+    expect(showAppToast).toHaveBeenCalledWith(expect.stringContaining('No reply'), expect.any(Number));
+    jest.useRealTimers();
   });
 });
 
@@ -500,8 +550,7 @@ describe("O'Clock ring", () => {
     window.my_device_position_active = true;
     window.my_car_client_id = 'client-1';
     window.getMyCarName = () => 'VK5QI';
-    window.socket = { emit: jest.fn() };
-    window.timeSeqEnabled = false;
+    window.socket = fakeSocket();
     window.doa_oclock_last_value = null;
     window.doa_oclock_last_clock = null;
     window.doa_oclock_last_time = null;
@@ -524,7 +573,10 @@ describe("O'Clock ring", () => {
       bearing: 180,
       client_id: 'client-1',
       name: 'VK5QI',
-    }));
+    }), expect.any(Function));
+    expect($('#doaOclockLastValue').text()).toBe('');
+
+    socket.ack();
     expect($('#doaOclockLastValue').text()).toBe("180° (6 o'clock)");
     expect($('#doaOclockLast')[0].style.display).not.toBe('none');
   });

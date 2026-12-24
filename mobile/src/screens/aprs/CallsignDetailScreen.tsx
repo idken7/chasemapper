@@ -1,197 +1,190 @@
-import { useMemo } from 'react';
-import { Touchable } from '../../components/ui/Touchable';
-import { StyleSheet, View } from 'react-native';
+import { memo } from 'react';
+import { Alert, StyleSheet, View } from 'react-native';
 import { ScrollView } from 'react-native-gesture-handler';
-import { useNavigation } from '@react-navigation/native';
-import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ChaseMap, type MapMarkerDescriptor, type MapPolylineDescriptor } from '../../components/map/ChaseMap';
-import { ScreenContainer } from '../../components/ui/ScreenContainer';
+import { formatLatLon, toGeoPoint, toLatLng } from '../../components/map/coordinates';
+import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
-import { MonoText } from '../../components/ui/Text';
-import { useTelemetryStore } from '../../store/telemetryStore';
-import { useConfigStore } from '../../store/configStore';
-import { useSettingsStore } from '../../store/settingsStore';
-import { useBottomSheetStore } from '../../store/bottomSheetStore';
-import { useAprsStore } from '../../store/aprsStore';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { ListRow } from '../../components/ui/ListRow';
+import { ScreenContainer } from '../../components/ui/ScreenContainer';
+import { SectionHeader } from '../../components/ui/SectionHeader';
+import { Stat } from '../../components/ui/Stat';
 import { emitAprsCallsignRemove, emitAprsRefreshRequest } from '../../api/socket';
-import { calculateLookAngles, type GeoPoint } from '../../utils/lookAngles';
-import { formatDistance, formatDurationS } from '../../utils/format';
-import {
-  altitudeUnitLabel,
-  metersToDisplayAltitude,
-  speedToDisplay,
-  speedUnitLabel,
-  verticalRateToDisplay,
-  verticalRateUnitLabel,
-} from '../../utils/units';
-import { colors, spacing } from '../../theme/tokens';
-import type { AprsStackParamList } from '../../navigation/types';
 import type { LatLonAlt } from '../../api/types';
+import type { AprsStackParamList } from '../../navigation/types';
+import { useAprsStore } from '../../store/aprsStore';
+import { useBottomSheetStore } from '../../store/bottomSheetStore';
+import { useConfigStore } from '../../store/configStore';
+import { useConnectionStore } from '../../store/connectionStore';
+import { useSettingsStore } from '../../store/settingsStore';
+import { useTelemetryStore, type BalloonTrack } from '../../store/telemetryStore';
+import { colors, layout, spacing } from '../../theme/tokens';
+import { formatAltitude, formatDistance, formatDurationS, formatSpeed, formatVerticalRate } from '../../utils/format';
+import { calculateLookAngles } from '../../utils/lookAngles';
+import { formatAge } from '../../utils/telemetryAge';
+import { useNow } from '../../utils/useNow';
+import { FollowButton } from './FollowButton';
+import { FreshnessLabel } from './FreshnessLabel';
+import { useReferencePosition } from './useReferencePosition';
 
 type Props = NativeStackScreenProps<AprsStackParamList, 'CallsignDetail'>;
 
-function formatLatLon([lat, lon]: LatLonAlt): string {
-  return `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-}
+const AGE_TICK_MS = 1000;
+const UNKNOWN = '—';
 
-function Row({ label, value }: { label: string; value: string }) {
+const latLonOrUnknown = (position: LatLonAlt | null) => (position ? formatLatLon(position) : UNKNOWN);
+
+// Memoised because the screen re-renders every second, and a path can hold thousands of points.
+const TrackMap = memo(function TrackMap({ track }: { track: BalloonTrack }) {
+  const { position, vel_v } = track.telem;
+  const coordinate = toLatLng(position);
+  const markers: MapMarkerDescriptor[] = [
+    {
+      id: 'balloon',
+      coordinate,
+      kind: 'balloon',
+      colour: track.colour,
+      altitudeM: position[2],
+      velV: vel_v,
+    },
+  ];
+  const polylines: MapPolylineDescriptor[] =
+    track.path.length > 1 ? [{ id: 'path', coordinates: track.path.map(toLatLng), kind: 'path' }] : [];
+
   return (
-    <View style={styles.detailRow}>
-      <MonoText style={styles.detailLabel}>{label}</MonoText>
-      <MonoText style={styles.detailValue}>{value}</MonoText>
+    <View style={styles.map}>
+      <ChaseMap
+        initialRegion={{ ...coordinate, latitudeDelta: 0.15, longitudeDelta: 0.15 }}
+        markers={markers}
+        polylines={polylines}
+      />
     </View>
+  );
+});
+
+function Readings({ track, now }: { track: BalloonTrack; now: number }) {
+  const { telem, predLanding, predictorUpdatedAt } = track;
+  const units = useSettingsStore((s) => s.units);
+  const target = useTelemetryStore((s) => s.target);
+  const config = useConfigStore((s) => s.config);
+  const openPredictionSettings = useBottomSheetStore((s) => s.openPredictionSettings);
+  const referencePosition = useReferencePosition();
+
+  const lookTo = (position: LatLonAlt | null) =>
+    referencePosition && position ? calculateLookAngles(referencePosition, toGeoPoint(position)) : null;
+  const look = lookTo(telem.position);
+  const landingLook = lookTo(predLanding);
+
+  // The server integrates the whole descent for its chosen target, so prefer its figure
+  // and fall back to altitude over descent rate for any other falling balloon.
+  const descentRate = config?.aprs_prediction_overrides?.[telem.callsign]?.pred_desc_rate ?? config?.pred_desc_rate;
+  let landingInS: number | null = null;
+  if (target?.callsign === telem.callsign && target.time_to_landing_s != null) landingInS = target.time_to_landing_s;
+  else if (telem.vel_v < 0 && descentRate) landingInS = telem.position[2] / Math.abs(descentRate);
+
+  return (
+    <>
+      <SectionHeader title="Telemetry" />
+      <Card style={styles.stats}>
+        <Stat style={styles.stat} label="Altitude" value={formatAltitude(telem.position[2], units)} />
+        <Stat
+          style={styles.stat}
+          label={telem.vel_v < 0 ? 'Descent' : 'Ascent'}
+          value={formatVerticalRate(telem.vel_v, units)}
+        />
+        <Stat
+          style={styles.stat}
+          label="Speed"
+          value={formatSpeed(telem.speed, units)}
+        />
+        <Stat style={styles.stat} label="Range" value={look && formatDistance(look.range, units)} />
+        <Stat style={styles.stat} label="Azimuth" value={look && `${look.azimuth.toFixed(0)}°`} />
+        <Stat style={styles.stat} label="Elevation" value={look && `${look.elevation.toFixed(0)}°`} />
+      </Card>
+      <Card style={styles.group}>
+        <ListRow label="Position" value={formatLatLon(telem.position)} />
+        <ListRow label="Max altitude" value={formatAltitude(telem.max_alt, units)} last />
+      </Card>
+
+      <SectionHeader title="Landing" />
+      <Card style={styles.group}>
+        <ListRow label="Time to landing" value={landingInS === null ? UNKNOWN : formatDurationS(landingInS)} />
+        <ListRow label="Descent countdown" value={telem.time_to_landing || UNKNOWN} />
+        <ListRow label="Distance" value={landingLook ? formatDistance(landingLook.range, units) : UNKNOWN} />
+        <ListRow label="Predicted landing" value={latLonOrUnknown(predLanding)} />
+        <ListRow label="Predicted burst" value={latLonOrUnknown(track.burst)} />
+        <ListRow label="Landing if aborted" value={latLonOrUnknown(track.abortLanding)} last />
+      </Card>
+
+      <SectionHeader title="Prediction" />
+      <Card style={styles.group}>
+        <ListRow
+          label="Updated"
+          value={predictorUpdatedAt ? `${formatAge(Math.max(0, now - predictorUpdatedAt) / 1000)} ago` : UNKNOWN}
+        />
+        <ListRow label="Path points" value={String(track.predPath.length)} />
+        <ListRow label="Prediction settings" onPress={() => openPredictionSettings(telem.callsign)} last />
+      </Card>
+    </>
   );
 }
 
-export function CallsignDetailScreen({ route }: Props) {
+export function CallsignDetailScreen({ route, navigation }: Props) {
   const { callsign } = route.params;
-  const navigation = useNavigation<NativeStackNavigationProp<AprsStackParamList>>();
-  const openPredictionSettings = useBottomSheetStore((s) => s.openPredictionSettings);
-  const openMarkRecovered = useBottomSheetStore((s) => s.openMarkRecovered);
-  const startRefreshing = useAprsStore((s) => s.startRefreshing);
-
+  const now = useNow(AGE_TICK_MS);
   const track = useTelemetryStore((s) => s.balloons[callsign]);
-  const target = useTelemetryStore((s) => s.target);
-  const ownCar = useTelemetryStore((s) => s.ownCar);
-  const primaryCar = useTelemetryStore((s) => s.primaryCar);
-  const config = useConfigStore((s) => s.config);
-  const units = useSettingsStore((s) => s.units);
+  const connected = useConnectionStore((s) => s.status === 'connected');
+  const refreshing = useAprsStore((s) => !!s.refreshingCallsigns[callsign]) && connected;
+  const startRefreshing = useAprsStore((s) => s.startRefreshing);
+  const openMarkRecovered = useBottomSheetStore((s) => s.openMarkRecovered);
 
-  const referencePosition = useMemo<GeoPoint | null>(() => {
-    if (ownCar) return { lat: ownCar.position[0], lon: ownCar.position[1], alt: ownCar.position[2] };
-    if (primaryCar?.lat != null && primaryCar?.lon != null) {
-      return { lat: primaryCar.lat, lon: primaryCar.lon, alt: primaryCar.alt ?? 0 };
-    }
-    const defaultLat = config?.default_lat as number | undefined;
-    const defaultLon = config?.default_lon as number | undefined;
-    if (defaultLat != null && defaultLon != null) return { lat: defaultLat, lon: defaultLon, alt: 0 };
-    return null;
-  }, [ownCar, primaryCar, config]);
+  const refresh = () => {
+    startRefreshing(callsign);
+    emitAprsRefreshRequest(callsign);
+  };
 
-  if (!track) {
-    return (
-      <ScreenContainer style={styles.empty}>
-        <MonoText style={{ color: colors.textMuted }}>No telemetry received yet for {callsign}</MonoText>
-      </ScreenContainer>
-    );
-  }
-
-  const { telem, predPath, predLanding, burst, abortLanding, predictorUpdatedAt } = track;
-  const ageS = Date.now() / 1000 - telem.server_time;
-  const isFresh = ageS <= 60;
-
-  const lookAngles = referencePosition
-    ? calculateLookAngles(referencePosition, { lat: telem.position[0], lon: telem.position[1], alt: telem.position[2] })
-    : null;
-
-  const override = config?.aprs_prediction_overrides?.[callsign];
-  const descentRate = override?.pred_desc_rate ?? (config?.pred_desc_rate as number | undefined) ?? null;
-
-  // ETA to landing: prefer the server's own computation when this is its chosen
-  // target (most accurate — accounts for full descent-path integration); otherwise
-  // fall back to a simple altitude/descent-rate estimate for the followed balloon.
-  let etaToLandingLabel = '—';
-  if (target?.callsign === callsign && target.time_to_landing_s != null) {
-    etaToLandingLabel = formatDurationS(target.time_to_landing_s);
-  } else if (telem.vel_v < 0 && descentRate) {
-    etaToLandingLabel = formatDurationS(telem.position[2] / Math.abs(descentRate));
-  }
-
-  const landingRangeM = referencePosition && predLanding
-    ? calculateLookAngles(referencePosition, { lat: predLanding[0], lon: predLanding[1], alt: predLanding[2] }).range
-    : null;
-
-  const mapMarkers: MapMarkerDescriptor[] = [
-    {
-      id: 'balloon',
-      coordinate: { latitude: telem.position[0], longitude: telem.position[1] },
-      kind: 'balloon',
-      colour: track.colour,
-      altitudeM: telem.position[2],
-      velV: telem.vel_v,
-    },
-  ];
-  const mapPolylines: MapPolylineDescriptor[] =
-    track.path.length > 1
-      ? [{ id: 'path', coordinates: track.path.map(([lat, lon]) => ({ latitude: lat, longitude: lon })), kind: 'path' }]
-      : [];
+  const confirmRemove = () =>
+    Alert.alert(`Stop tracking ${callsign}?`, 'It will be removed for everyone on this server.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Remove',
+        style: 'destructive',
+        onPress: () => {
+          emitAprsCallsignRemove(callsign);
+          navigation.goBack();
+        },
+      },
+    ]);
 
   return (
     <ScreenContainer>
-      <View style={styles.mapStrip}>
-        <ChaseMap
-          initialRegion={{
-            latitude: telem.position[0],
-            longitude: telem.position[1],
-            latitudeDelta: 0.15,
-            longitudeDelta: 0.15,
-          }}
-          markers={mapMarkers}
-          polylines={mapPolylines}
-        />
-      </View>
       <ScrollView contentContainerStyle={styles.content}>
-        <Card style={styles.card}>
-          <MonoText style={styles.groupTitle}>Telemetry</MonoText>
-          <Row label="Freshness" value={isFresh ? `Fresh (${Math.round(ageS)}s ago)` : `Stale (${Math.round(ageS)}s ago)`} />
-          <Row label="Position" value={formatLatLon(telem.position)} />
-          <Row label="Altitude" value={`${metersToDisplayAltitude(telem.position[2], units).toFixed(0)}${altitudeUnitLabel(units)}`} />
-          <Row label="Speed" value={`${speedToDisplay(telem.speed, units).toFixed(0)}${speedUnitLabel(units)}`} />
-          <Row label={telem.vel_v < 0 ? 'Descent' : 'Ascent'} value={`${verticalRateToDisplay(telem.vel_v, units).toFixed(1)}${verticalRateUnitLabel(units)}`} />
-          {lookAngles && <Row label="Range" value={formatDistance(lookAngles.range, units)} />}
-          {lookAngles && <Row label="Azimuth" value={`${lookAngles.azimuth.toFixed(0)}°`} />}
-          {lookAngles && <Row label="Elevation" value={`${lookAngles.elevation.toFixed(0)}°`} />}
-        </Card>
-
-        <Card style={styles.card}>
-          <MonoText style={styles.groupTitle}>Prediction</MonoText>
-          <Row
-            label="Prediction Age"
-            value={predictorUpdatedAt ? `${Math.round((Date.now() - predictorUpdatedAt) / 1000)}s ago` : '—'}
-          />
-          <Row label="Pred Path Points" value={String(predPath.length)} />
-          <Row label="Max Altitude" value={`${metersToDisplayAltitude(telem.max_alt, units).toFixed(0)}${altitudeUnitLabel(units)}`} />
-          <Row label="Descent TTL" value={telem.time_to_landing || '—'} />
-          <Row label="ETA To Landing" value={etaToLandingLabel} />
-        </Card>
-
-        <Card style={styles.card}>
-          <MonoText style={styles.groupTitle}>Landing</MonoText>
-          <Row label="Landing Estimate" value={predLanding ? formatLatLon(predLanding) : '—'} />
-          <Row label="Landing Range" value={landingRangeM !== null ? formatDistance(landingRangeM, units) : '—'} />
-          <Row label="Burst Estimate" value={burst ? formatLatLon(burst) : '—'} />
-          <Row label="Abort Landing" value={abortLanding ? formatLatLon(abortLanding) : '—'} />
-        </Card>
-
-        <View style={styles.actionGrid}>
-          <View style={styles.actionRow}>
-            <Touchable
-              style={styles.actionButton}
-              onPress={() => {
-                startRefreshing(callsign);
-                emitAprsRefreshRequest(callsign);
-              }}
-            >
-              <MonoText style={styles.actionLabel}>Force Refresh</MonoText>
-            </Touchable>
-            <Touchable style={styles.actionButton} onPress={() => openPredictionSettings(callsign)}>
-              <MonoText style={styles.actionLabel}>Prediction Settings</MonoText>
-            </Touchable>
+        {track && <TrackMap track={track} />}
+        <View style={styles.summary}>
+          <View style={styles.freshness}>
+            <FreshnessLabel telem={track?.telem} now={now} refreshing={refreshing} />
           </View>
-          <View style={styles.actionRow}>
-            <Touchable style={styles.actionButtonAccent} onPress={() => openMarkRecovered(callsign)}>
-              <MonoText style={styles.actionLabelAccent}>Mark Recovered</MonoText>
-            </Touchable>
-            <Touchable
-              style={styles.actionButtonDanger}
-              onPress={() => {
-                emitAprsCallsignRemove(callsign);
-                navigation.goBack();
-              }}
-            >
-              <MonoText style={styles.actionLabelDanger}>Remove</MonoText>
-            </Touchable>
+          <FollowButton callsign={callsign} />
+        </View>
+        <View style={styles.body}>
+          {track ? (
+            <Readings track={track} now={now} />
+          ) : (
+            <EmptyState
+              icon="aprs"
+              title="No packets yet"
+              message="Position and prediction appear here after the server hears this callsign."
+            />
+          )}
+          <View style={styles.actions}>
+            <Button style={styles.action} label="Refresh" icon="refresh" onPress={refresh} busy={refreshing} disabled={!connected} />
+            {track && (
+              <Button style={styles.action} label="Mark recovered" variant="primary" onPress={() => openMarkRecovered(callsign)} />
+            )}
           </View>
+          <Button style={styles.remove} label="Remove callsign" variant="danger" onPress={confirmRemove} disabled={!connected} />
         </View>
       </ScrollView>
     </ScreenContainer>
@@ -199,100 +192,21 @@ export function CallsignDetailScreen({ route }: Props) {
 }
 
 const styles = StyleSheet.create({
-  empty: {
+  content: { paddingBottom: spacing.xxl },
+  map: { height: 180, overflow: 'hidden', backgroundColor: colors.bg },
+  summary: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mapStrip: {
-    height: 150,
-    backgroundColor: colors.bg,
-    overflow: 'hidden',
-  },
-  content: {
-    padding: spacing.lg,
     gap: spacing.md,
+    paddingHorizontal: layout.screenPadding,
+    paddingTop: spacing.md,
   },
-  card: {
-    gap: spacing.xs,
-  },
-  groupTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.text,
-    marginBottom: spacing.xs,
-    textTransform: 'uppercase',
-    letterSpacing: 1,
-  },
-  detailRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 4,
-  },
-  detailLabel: {
-    color: colors.textMuted,
-    fontSize: 12.5,
-  },
-  detailValue: {
-    color: colors.text,
-    fontSize: 12.5,
-  },
-  actionGrid: {
-    gap: spacing.sm,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: spacing.sm,
-  },
-  // Fixed height (rather than content-driven paddingVertical) so all four cells
-  // stay uniform regardless of label length — "Prediction Settings" wrapping to
-  // two lines shouldn't make its row taller than "Force Refresh"'s. flexBasis: 0
-  // (not flex:1's default 'auto') does the same for width — with basis:'auto', Yoga
-  // sizes each button to its own label first ("Prediction Settings" >> "Force
-  // Refresh", "Mark Recovered" >> "Remove") and only splits leftover space,
-  // producing a lopsided grid instead of an even 2x2.
-  actionButton: {
-    flex: 1,
-    flexBasis: 0,
-    height: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 9,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-  },
-  actionLabel: {
-    color: colors.text,
-    fontWeight: '600',
-    fontSize: 11.5,
-    textAlign: 'center',
-  },
-  actionButtonAccent: {
-    flex: 1,
-    flexBasis: 0,
-    height: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 9,
-    backgroundColor: colors.accentDim,
-  },
-  actionLabelAccent: {
-    color: colors.accent,
-    fontWeight: '600',
-    fontSize: 11.5,
-    textAlign: 'center',
-  },
-  actionButtonDanger: {
-    flex: 1,
-    flexBasis: 0,
-    height: 60,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderRadius: 9,
-    backgroundColor: 'rgba(224,90,90,0.14)',
-  },
-  actionLabelDanger: {
-    color: colors.dangerText,
-    fontWeight: '600',
-    fontSize: 11.5,
-    textAlign: 'center',
-  },
+  freshness: { flex: 1 },
+  body: { paddingHorizontal: layout.screenPadding },
+  stats: { flexDirection: 'row', flexWrap: 'wrap', rowGap: spacing.lg, marginBottom: spacing.md },
+  stat: { width: '33.33%', paddingRight: spacing.sm },
+  group: { paddingVertical: 0 },
+  actions: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.xxl },
+  action: { flex: 1 },
+  remove: { marginTop: spacing.xxl },
 });

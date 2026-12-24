@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { Animated, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import { duration, easeOut, useReduceMotion } from './motion';
 
@@ -14,6 +14,10 @@ export function Touchable({ style, onPressIn, onPressOut, disabled, ...rest }: P
   const to = (toValue: number) =>
     Animated.timing(held, { toValue, duration: duration.press, easing: easeOut, useNativeDriver: true }).start();
 
+  // A button disabled mid-press gets no onPressOut, so let go of it here. Again when it is
+  // re-enabled: that rebuilds the animated style, which stops a release still in progress.
+  useEffect(() => to(0), [disabled]);
+
   return (
     <AnimatedPressable
       accessibilityRole="button"
@@ -28,10 +32,9 @@ export function Touchable({ style, onPressIn, onPressOut, disabled, ...rest }: P
       }}
       style={[
         style,
-        !disabled && {
-          opacity: held.interpolate({ inputRange: [0, 1], outputRange: [1, 0.75] }),
-          transform: [{ scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, reduce ? 1 : 0.96] }) }],
-        },
+        // Disabled buttons set their own opacity.
+        !disabled && { opacity: held.interpolate({ inputRange: [0, 1], outputRange: [1, 0.75] }) },
+        { transform: [{ scale: held.interpolate({ inputRange: [0, 1], outputRange: [1, reduce ? 1 : 0.96] }) }] },
       ]}
       {...rest}
     />

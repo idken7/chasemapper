@@ -1,6 +1,6 @@
 import json
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 
 def test_chase_routing_modal_and_route_creation():
@@ -82,11 +82,8 @@ def test_chase_routing_modal_and_route_creation():
         # openRoutePanel() calls in chase_routing.js) - wait for that panel,
         # then for the stubbed route response to be applied.
         page.wait_for_selector('#routePanel.panel-open', timeout=5000)
-        page.wait_for_function(
-            "document.querySelector('#chaseStatusDist').textContent.trim() !== '--'",
-            timeout=5000,
-        )
-        assert page.locator('#chaseStatusDist').text_content().strip() == '1.2 km'
+        distance = page.locator('#routePanel .route-stat', has_text='Distance').locator('.route-stat-value')
+        expect(distance).to_have_text('1.2 km', timeout=5000)
         assert page.locator('#startChaseBtn').is_enabled()
 
         # Turn-by-turn instructions built from the stubbed steps (see

@@ -1,12 +1,5 @@
 const { loadScript } = require('./helpers/loadScript');
 
-// utils.js builds a handful of icon lookup tables at load time via L.icon(...)
-// (top-level for-loops, not inside a function) - stub just enough of the
-// Leaflet API for that to run without needing the real library.
-global.L = {
-  icon: (opts) => ({ __leafletIcon: true, ...opts }),
-};
-
 loadScript('utils.js');
 
 describe('getCheckboxState', () => {
@@ -128,5 +121,18 @@ describe('addBoundedLatLng', () => {
     const points = [];
     const returned = addBoundedLatLng(points, [1, 1]);
     expect(returned).toBe(points);
+  });
+});
+
+describe('calculateDestination', () => {
+  test('goes the given distance along the heading', () => {
+    const [lat, lon] = calculateDestination([42, -83], 90, 10000);
+    expect(lat).toBeCloseTo(42, 2);
+    expect(haversineMetres(42, -83, lat, lon) / 10000).toBeCloseTo(1, 2);
+    expect(lon).toBeGreaterThan(-83);
+  });
+
+  test('wraps across the antimeridian', () => {
+    expect(calculateDestination([0, 179.99], 90, 10000)[1]).toBeLessThan(-179);
   });
 });

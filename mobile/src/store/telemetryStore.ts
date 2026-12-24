@@ -53,7 +53,6 @@ interface TelemetryState {
   handlePredictorUpdate: (update: PredictorUpdate) => void;
   hydrateFromArchive: (archive: TelemetryArchive) => void;
   clearBalloon: (callsign: string) => void;
-  clearAllPayloads: () => void;
   clearPrimaryCar: () => void;
   // Forget every other chaser's car (called on each socket (re)connect, right
   // before the server replays its current set of active cars).
@@ -191,8 +190,6 @@ export const useTelemetryStore = create<TelemetryState>((set, get) => ({
         followedCallsign: state.followedCallsign === callsign ? null : state.followedCallsign,
       };
     }),
-
-  clearAllPayloads: () => set({ balloons: {}, target: null }),
 
   clearPrimaryCar: () => set({ primaryCar: null }),
 

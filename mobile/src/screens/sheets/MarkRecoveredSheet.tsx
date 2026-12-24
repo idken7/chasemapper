@@ -1,14 +1,20 @@
-import { useState } from 'react';
-import { Touchable } from '../../components/ui/Touchable';
-import { StyleSheet, TextInput, View } from 'react-native';
-import * as Location from 'expo-location';
-import { HeadingText, MonoText } from '../../components/ui/Text';
-import { Icon } from '../../components/ui/Icon';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Switch, View } from 'react-native';
+import { formatLatLon } from '../../components/map/coordinates';
+import { SheetField, SheetInput } from '../../components/sheets/SheetField';
+import { SheetLayout } from '../../components/sheets/SheetLayout';
+import { useSheet } from '../../components/sheets/SimpleSheet';
+import { Button } from '../../components/ui/Button';
+import { ListRow } from '../../components/ui/ListRow';
+import { MonoText } from '../../components/ui/Text';
+import { useConnectionStore } from '../../store/connectionStore';
 import { useTelemetryStore } from '../../store/telemetryStore';
 import { useSettingsStore } from '../../store/settingsStore';
 import { emitMarkRecovered } from '../../api/socket';
-import { colors, fonts, radii, spacing } from '../../theme/tokens';
+import { colors, fontSizes, spacing } from '../../theme/tokens';
 import type { LatLonAlt } from '../../api/types';
+import { getDevicePosition } from '../../location/devicePosition';
+import { NOT_CONNECTED } from './messages';
 
 type Props = {
   callsign: string;
@@ -17,29 +23,41 @@ type Props = {
 
 // M8 — sheet, mark recovered.
 export function MarkRecoveredSheet({ callsign, onDone }: Props) {
-  const track = useTelemetryStore((s) => s.balloons[callsign]);
+  const lastPosition = useTelemetryStore((s) => s.balloons[callsign]?.telem.position);
   const chaserName = useSettingsStore((s) => s.chaserName);
+  const connected = useConnectionStore((s) => s.status === 'connected');
+  const { setUnsaved } = useSheet();
 
   const [recovered, setRecovered] = useState(true);
-  const [position, setPosition] = useState<LatLonAlt>(track?.telem.position ?? [0, 0, 0]);
+  // Starts at the balloon's last position and stays put while the form is open.
+  const [position, setPosition] = useState<LatLonAlt | null>(lastPosition ?? null);
   const [notes, setNotes] = useState('');
   const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  const useMyPosition = async () => {
+  const hasNotes = notes.trim() !== '';
+  useEffect(() => {
+    setUnsaved(hasNotes ? 'your notes' : null);
+    return () => setUnsaved(null);
+  }, [hasNotes, setUnsaved]);
+
+  const fillMyPosition = async () => {
     setLocating(true);
+    setLocationError(null);
     try {
-      const { status } = await Location.requestForegroundPermissionsAsync();
-      if (status !== Location.PermissionStatus.GRANTED) return;
-      const loc = await Location.getCurrentPositionAsync({});
-      setPosition([loc.coords.latitude, loc.coords.longitude, loc.coords.altitude ?? 0]);
-    } catch {
-      // Ignore — the field stays as-is (last known balloon position) if location fails.
+      const { latitude, longitude, altitude } = await getDevicePosition();
+      setPosition([latitude, longitude, altitude ?? 0]);
+    } catch (err) {
+      setLocationError(err instanceof Error ? err.message : String(err));
     } finally {
       setLocating(false);
     }
   };
 
   const handleConfirm = () => {
+    if (!position) return setError('Add a position first');
+    if (!connected) return setError(NOT_CONNECTED);
     emitMarkRecovered({
       payload_call: callsign,
       my_call: chaserName || 'unknown',
@@ -51,110 +69,43 @@ export function MarkRecoveredSheet({ callsign, onDone }: Props) {
   };
 
   return (
-    <View style={styles.container}>
-      <HeadingText style={styles.title}>Mark {callsign} recovered</HeadingText>
+    <SheetLayout
+      title="Mark recovered"
+      subtitle={callsign}
+      error={error}
+      action={{ label: recovered ? 'Confirm recovery' : 'Report not recovered', onPress: handleConfirm }}
+    >
+      <ListRow label="Recovery successful" last>
+        <Switch
+          value={recovered}
+          onValueChange={setRecovered}
+          trackColor={{ true: colors.accent }}
+          accessibilityLabel="Recovery successful"
+        />
+      </ListRow>
 
-      <Touchable style={styles.checkboxRow} onPress={() => setRecovered((r) => !r)}>
-        <View style={[styles.checkbox, recovered && styles.checkboxChecked]}>
-          {recovered && <Icon name="check" color={colors.accentText} size={13} />}
-        </View>
-        <MonoText style={styles.checkboxLabel}>Recovery successful</MonoText>
-      </Touchable>
-
-      <MonoText style={styles.fieldLabel}>Position</MonoText>
-      <View style={styles.positionRow}>
-        <View style={styles.positionField}>
-          <MonoText style={styles.positionText}>
-            {position[0].toFixed(5)}, {position[1].toFixed(5)}
+      <SheetField label="Position" error={locationError}>
+        <View style={styles.positionRow}>
+          <MonoText style={styles.position} numberOfLines={1} adjustsFontSizeToFit>
+            {position ? formatLatLon(position) : 'Unknown'}
           </MonoText>
+          <Button label="Use mine" icon="follow" onPress={fillMyPosition} busy={locating} />
         </View>
-      </View>
-      <Touchable style={styles.useMyPositionButton} onPress={useMyPosition} disabled={locating}>
-        <MonoText style={styles.useMyPositionLabel}>{locating ? 'Locating…' : 'Use my position'}</MonoText>
-      </Touchable>
+      </SheetField>
 
-      <MonoText style={styles.fieldLabel}>Notes</MonoText>
-      <TextInput
-        style={styles.notesInput}
+      <SheetInput
+        label="Notes"
+        prose
+        multiline
         value={notes}
         onChangeText={setNotes}
-        placeholder="Landed in open field, easy access from Rd 12…"
-        placeholderTextColor={colors.textFaint}
-        multiline
+        placeholder="Landed in open field, easy access from Rd 12"
       />
-
-      <View style={styles.actions}>
-        <Touchable style={styles.cancelButton} onPress={onDone}>
-          <MonoText style={styles.cancelLabel}>Cancel</MonoText>
-        </Touchable>
-        <Touchable style={styles.confirmButton} onPress={handleConfirm}>
-          <MonoText style={styles.confirmLabel}>Confirm Recovery</MonoText>
-        </Touchable>
-      </View>
-    </View>
+    </SheetLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { padding: spacing.xxl },
-  title: { fontSize: 15, marginBottom: spacing.lg },
-  checkboxRow: { flexDirection: 'row', alignItems: 'center', gap: 9, marginBottom: spacing.md },
-  checkbox: {
-    width: 17,
-    height: 17,
-    borderRadius: 5,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  checkboxChecked: { backgroundColor: colors.accent },
-  checkboxLabel: { fontSize: 12.5, color: colors.text },
-  fieldLabel: { fontSize: 11, color: colors.textMuted, marginBottom: 5 },
-  positionRow: { flexDirection: 'row', gap: 6, marginBottom: spacing.sm },
-  positionField: {
-    flex: 1,
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    padding: 9,
-  },
-  positionText: { fontFamily: fonts.monoMedium, fontSize: 11.5, color: colors.text },
-  useMyPositionButton: {
-    alignItems: 'center',
-    padding: 9,
-    borderRadius: radii.sm,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    marginBottom: spacing.lg,
-  },
-  useMyPositionLabel: { fontSize: 11.5, fontWeight: '600', color: colors.text },
-  notesInput: {
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    borderWidth: 1,
-    borderColor: colors.border,
-    borderRadius: radii.sm,
-    padding: 11,
-    minHeight: 44,
-    color: colors.text,
-    fontSize: 13,
-    marginBottom: spacing.lg,
-    textAlignVertical: 'top',
-  },
-  actions: { flexDirection: 'row', gap: spacing.sm },
-  cancelButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-  },
-  cancelLabel: { color: colors.text, fontWeight: '600', fontSize: 13 },
-  confirmButton: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: spacing.md,
-    borderRadius: radii.md,
-    backgroundColor: colors.accent,
-  },
-  confirmLabel: { color: colors.accentText, fontWeight: '700', fontSize: 13 },
+  positionRow: { flexDirection: 'row', alignItems: 'center', gap: spacing.md },
+  position: { flex: 1, fontSize: fontSizes.md },
 });

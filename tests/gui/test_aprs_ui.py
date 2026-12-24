@@ -250,7 +250,7 @@ def test_aprs_add_remove_flow():
             # Use a JS click to avoid Playwright visibility timing flakiness
             page.locator('[data-test="aprs-view-TEST1"]').evaluate("el => el.click()")
             page.wait_for_selector('#aprsCallsignModal.is-open', timeout=UI_TIMEOUT_MS)
-            assert page.locator('#aprsCallsignModalTitle').text_content() == 'Callsign Summary: TEST1'
+            assert page.locator('#aprsCallsignModalTitle').text_content() == 'Callsign summary: TEST1'
             assert page.locator('#aprsCallsignModal .aprs-summary-section').first.evaluate("el => getComputedStyle(el).borderTopColor") != 'rgba(255, 255, 255, 0.06)'
             assert page.locator('#aprsCallsignModal .aprs-summary-section h4').first.evaluate("el => getComputedStyle(el).color") != 'rgb(255, 255, 255)'
             assert '43.00000, -84.00000' in (page.locator('#aprsCallsignSummaryLanding').text_content() or '')
@@ -269,7 +269,7 @@ def test_aprs_add_remove_flow():
             # Use JS click to avoid visibility/timing flakiness
             page.locator('[data-test="aprs-settings-TEST1"]').evaluate("el => el.click()")
             page.wait_for_selector('#aprsPredictionModal.is-open', timeout=UI_TIMEOUT_MS)
-            assert page.locator('#aprsPredictionModalTitle').text_content() == 'Prediction Settings for TEST1'
+            assert page.locator('#aprsPredictionModalTitle').text_content() == 'Prediction settings for TEST1'
 
             # Change the settings and save them.
             page.fill('#aprsPredictionBurstAlt', '29000')

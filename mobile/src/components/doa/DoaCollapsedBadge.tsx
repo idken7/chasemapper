@@ -1,48 +1,26 @@
-import { StyleSheet } from 'react-native';
-import { Touchable } from '../ui/Touchable';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '../ui/Icon';
-import { MonoText } from '../ui/Text';
+import { BodyText, MonoText } from '../ui/Text';
+import { MapPill } from '../map/MapPill';
 import { useBearingStore, getActiveBearings } from '../../store/bearingStore';
 import { useBottomSheetStore } from '../../store/bottomSheetStore';
-import { colors, radii } from '../../theme/tokens';
+import { colors, fontSizes } from '../../theme/tokens';
+import { useNow } from '../../utils/useNow';
 
 // M10 — DOA panel collapsed pill, floating on the Track map. Always rendered (even
 // with zero active sources) since it's the only entry point to the DOA sheet (M11),
 // which already has its own "no bearings yet" empty state — hiding the pill would
 // make that panel unreachable whenever no source has reported recently.
 export function DoaCollapsedBadge() {
-  const insets = useSafeAreaInsets();
   const bySource = useBearingStore((s) => s.bySource);
   const openDoaBearing = useBottomSheetStore((s) => s.openDoaBearing);
-  const active = getActiveBearings(bySource);
+  // Ticks so the count drops when a source goes quiet, not only when one reports.
+  const count = getActiveBearings(bySource, useNow(5000) / 1000).length;
 
   return (
-    <Touchable style={[styles.badge, { top: insets.top + 56 }]} onPress={openDoaBearing}>
-      <Icon name="bearing" color={colors.accent} size={15} />
-      <MonoText style={styles.label}>DOA · {active.length}</MonoText>
-    </Touchable>
+    <MapPill onPress={openDoaBearing} accessibilityLabel={`Direction of arrival, ${count} active`}>
+      <Icon name="bearing" color={colors.text} />
+      <BodyText style={{ fontSize: fontSizes.sm }}>DOA</BodyText>
+      <MonoText style={{ fontSize: fontSizes.sm, color: colors.textMuted }}>{count}</MonoText>
+    </MapPill>
   );
 }
-
-const styles = StyleSheet.create({
-  badge: {
-    position: 'absolute',
-    right: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: 'rgba(10,13,22,0.85)',
-    borderWidth: 1,
-    borderColor: colors.borderAccent,
-    borderRadius: radii.pill,
-    paddingVertical: 6,
-    paddingLeft: 8,
-    paddingRight: 10,
-  },
-  label: {
-    fontSize: 10.5,
-    fontWeight: '600',
-    color: colors.text,
-  },
-});

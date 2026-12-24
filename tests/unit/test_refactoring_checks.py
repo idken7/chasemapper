@@ -54,13 +54,12 @@ def test_aprs_prediction_overrides_sanitization_drops_invalid_entries():
 
 
 def test_javascript_dom_cache_functions_defined():
-    settings_js_path = ROOT / "static" / "js" / "settings.js"
-    content = settings_js_path.read_text()
+    aprs_js_path = ROOT / "static" / "js" / "aprs.js"
+    content = aprs_js_path.read_text()
 
     required_functions = [
         "getAprsListElement",
-        "getAprsPredictionModal",
         "getAprsStatusDotElement",
     ]
     missing = [fn for fn in required_functions if f"function {fn}" not in content]
-    assert not missing, f"Missing expected cache functions in settings.js: {missing}"
+    assert not missing, f"Missing expected cache functions in aprs.js: {missing}"

@@ -9,101 +9,9 @@
 var colour_values = ['blue','green','purple'];
 var colour_idx = 0;
 
-// Create a set of icons for the different colour values.
-var balloonAscentIcons = {};
-var balloonDescentIcons = {};
-var balloonLandingIcons = {};
-var balloonPayloadIcons = {};
-
-// Habitat (or APRS?) sourced chase car icons - colour cycle. Declared
-// unconditionally (unlike the L.icon objects below) since car.js reads
-// car_colour_values/car_colour_idx directly for colour-naming, independent
-// of which map engine is active.
+// Other chase cars' marker colours - colour cycle.
 var car_colour_values = ['red', 'green', 'yellow'];
 var car_colour_idx = 0;
-var habitat_car_icons = {};
-var habitat_car_icons_flipped = {};
-
-// TODO: Make these /static URLS be filled in with templates (or does it not matter?)
-//
-// Guarded on `L` existing: this file is shared with bearing_entry.html/oclock.html,
-// which still render with Leaflet and need these as real L.icon objects. The main
-// map (index.html) doesn't load Leaflet any more and renders balloon/car markers
-// directly as Cesium billboards (see cesium-map.js), so this block is simply
-// skipped there rather than throwing on the undefined `L`.
-if (typeof L !== 'undefined'){
-for (var _col in colour_values){
-	balloonAscentIcons[colour_values[_col]] =  L.icon({
-        iconUrl: "/static/img/balloon-" + colour_values[_col] + '.png',
-        iconSize: [46, 85],
-        iconAnchor: [23, 83]
-    });
-    balloonDescentIcons[colour_values[_col]] = L.icon({
-	    iconUrl: "/static/img/parachute-" + colour_values[_col] + '.png',
-	    iconSize: [46, 85],
-	    iconAnchor: [23, 83]
-    });
-    balloonLandingIcons[colour_values[_col]] = L.icon({
-        iconUrl: "/static/img/target-" + colour_values[_col] + '.png',
-        iconSize: [26, 26],
-        iconAnchor: [13, 13]
-    });
-    balloonPayloadIcons[colour_values[_col]] = L.icon({
-        iconUrl: "/static/img/payload-" + colour_values[_col] + '.png',
-        iconSize: [26, 26],
-        iconAnchor: [13, 24]
-    });
-}
-
-// Burst Icon
-var burstIcon = L.icon({
-    iconUrl: "/static/img/balloon-pop.png",
-    iconSize: [26,26],
-    iconAnchor: [13,13]
-});
-
-// Abort prediction icon (red)
-var abortIcon = L.icon({
-    iconUrl: "/static/img/target-red.png",
-    iconSize: [26,26],
-    iconAnchor: [13,13]
-});
-
-// Icons for our own chase car.
-var carIcon = L.icon({
-    iconUrl: "/static/img/car-blue.png",
-    iconSize: [56,37],
-    iconAnchor: [28,18]
-});
-
-var carIconFlip = L.icon({
-    iconUrl: "/static/img/car-blue-flip.png",
-    iconSize: [56,37],
-    iconAnchor: [28,18]
-});
-
-// Home Icon.
-var homeIcon = L.icon({
-    iconUrl: '/static/img/antenna-green.png',
-    iconSize: [26, 34],
-    iconAnchor: [13, 34]
-});
-
-for (var _col in car_colour_values){
-    habitat_car_icons[car_colour_values[_col]] = L.icon({
-    iconUrl: "/static/img/car-"+car_colour_values[_col]+".png",
-    iconSize: [56,37],
-    iconAnchor: [28,18]
-    });
-
-    habitat_car_icons_flipped[car_colour_values[_col]] = L.icon({
-    iconUrl: "/static/img/car-"+car_colour_values[_col]+"-flip.png",
-    iconSize: [56,37],
-    iconAnchor: [28,18]
-    });
-}
-}
-
 
 // UI glyph from static/img/icons.svg (drawn in tools/build_icons.py). Inherits
 // the surrounding text colour. Templates use the matching macro in _icons.html.
@@ -164,12 +72,11 @@ function calculate_lookangles(a, b) {
     var aa = Math.sqrt(Math.pow(sa, 2) + Math.pow(sb, 2));
     var ab = (Math.sin(a.lat) * Math.sin(b.lat)) + (Math.cos(a.lat) * Math.cos(b.lat) * Math.cos(d_lon));
     var angle_at_centre = Math.atan2(aa, ab);
-    var great_circle_distance = angle_at_centre * EARTH_RADIUS;
 
-    ta = EARTH_RADIUS + a.alt;
-    tb = EARTH_RADIUS + b.alt;
-    ea = (Math.cos(angle_at_centre) * tb) - ta;
-    eb = Math.sin(angle_at_centre) * tb;
+    var ta = EARTH_RADIUS + a.alt;
+    var tb = EARTH_RADIUS + b.alt;
+    var ea = (Math.cos(angle_at_centre) * tb) - ta;
+    var eb = Math.sin(angle_at_centre) * tb;
     var elevation = Math.atan2(ea, eb) / DEG_TO_RAD;
 
     // Use Math.coMath.sine rule to find unknown side.
@@ -192,6 +99,102 @@ function calculate_lookangles(a, b) {
     };
 }
 
+// Standard great-circle (Haversine) distance in metres.
+function haversineMetres(lat1, lon1, lat2, lon2){
+    var dLat = (lat2 - lat1) * DEG_TO_RAD;
+    var dLon = (lon2 - lon1) * DEG_TO_RAD;
+    var a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+            Math.cos(lat1 * DEG_TO_RAD) * Math.cos(lat2 * DEG_TO_RAD) *
+            Math.sin(dLon / 2) * Math.sin(dLon / 2);
+    var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return EARTH_RADIUS * c;
+}
+
+// The [lat, lon] a distance in metres along a heading (degrees true) from
+// [lat, lon]. From http://www.movable-type.co.uk/scripts/latlong.html
+function calculateDestination(latlng, heading, distance){
+    var bearing = heading * DEG_TO_RAD;
+    var arc = distance / 6378137; // equatorial radius
+    var lat1 = latlng[0] * DEG_TO_RAD;
+    var lat2 = Math.asin(Math.sin(lat1) * Math.cos(arc) + Math.cos(lat1) * Math.sin(arc) * Math.cos(bearing));
+    var lon2 = latlng[1] + Math.atan2(
+        Math.sin(bearing) * Math.sin(arc) * Math.cos(lat1),
+        Math.cos(arc) - Math.sin(lat1) * Math.sin(lat2)) / DEG_TO_RAD;
+    return [lat2 / DEG_TO_RAD, lon2 > 180 ? lon2 - 360 : lon2 < -180 ? lon2 + 360 : lon2];
+}
+
+// The time-sequenced transmitter ("fox") on air at `now` (ms) as
+// {index, remaining (s)}, or null. `config` holds the server's time_seq_* settings.
+function getActiveFox(config, now){
+    if (!config.time_seq_enabled) return null;
+    for (var i = 0; i < config.time_seq_times.length; i++){
+        var start = config.time_seq_times[i];
+        var elapsed = ((now - start) / 1000) % config.time_seq_cycle;
+        if (start > 0 && elapsed < config.time_seq_active){
+            return {index: i, remaining: config.time_seq_active - elapsed};
+        }
+    }
+    return null;
+}
+
+// 27586 -> "27,586"
+function formatNumber(value, decimals){
+    return value.toLocaleString('en-US', {minimumFractionDigits: decimals || 0, maximumFractionDigits: decimals || 0});
+}
+
+function isImperial(){
+    return chase_config.unitselection === 'imperial';
+}
+
+// Ground distance in the user's units, short distances in ft/m.
+function formatDistance(metres){
+    if (isImperial()){
+        return metres > (chase_config.switch_miles_feet || 400) ?
+            formatNumber(metres * 0.000621371, 1) + ' mi' : formatNumber(metres * 3.28084) + ' ft';
+    }
+    return metres >= 1000 ? formatNumber(metres / 1000, 1) + ' km' : formatNumber(metres) + ' m';
+}
+
+function formatAltitude(metres){
+    metres = parseFloat(metres);
+    if (isNaN(metres)) return '—';
+    return isImperial() ? formatNumber(metres * 3.28084) + ' ft' : formatNumber(metres) + ' m';
+}
+
+function formatVerticalRate(metresPerSecond){
+    metresPerSecond = parseFloat(metresPerSecond);
+    if (isNaN(metresPerSecond)) return '—';
+    return isImperial() ? formatNumber(metresPerSecond * 196.850394) + ' ft/min' : formatNumber(metresPerSecond, 1) + ' m/s';
+}
+
+function formatSpeed(metresPerSecond){
+    metresPerSecond = parseFloat(metresPerSecond);
+    if (isNaN(metresPerSecond)) return '—';
+    return isImperial() ? formatNumber(metresPerSecond * 2.236936) + ' mph' : formatNumber(metresPerSecond * 3.6) + ' km/h';
+}
+
+// "1.2 km" with the unit set smaller than the number.
+function quantityHtml(text){
+    return escapeHtml(text).replace(/ ([a-z/]+)/g, '<span class="unit"> $1</span>');
+}
+
+// Closest vertex of a [[lat, lon], ...] path to a point.
+function nearestPathVertex(path, lat, lon){
+    var nearest = {index: -1, distance: Infinity};
+    path.forEach(function(p, i){
+        var distance = haversineMetres(lat, lon, p[0], p[1]);
+        if (distance < nearest.distance) nearest = {index: i, distance: distance};
+    });
+    return nearest;
+}
+
+// "42.3, -83.7" -> [42.3, -83.7], or null when it isn't a valid position.
+function parseLatLon(text){
+    var parts = text.split(',').map(function(s){ return s.trim() === '' ? NaN : Number(s); });
+    var valid = parts.length === 2 && Math.abs(parts[0]) <= 90 && Math.abs(parts[1]) <= 180;
+    return valid ? parts : null;
+}
+
 // Append a point to a plain path-point array while keeping its length
 // bounded, so a multi-hour session (balloon flight, or a chase-car track
 // spanning the whole drive) doesn't grow the track - and the browser's
@@ -207,15 +210,4 @@ function addBoundedLatLng(pathPoints, latlng, maxPoints, overshoot) {
         pathPoints.splice(0, pathPoints.length - maxPoints);
     }
     return pathPoints;
-}
-
-function textToClipboard(text) {
-    // Copy a string to the user's clipboard.
-    // From here: https://stackoverflow.com/questions/33855641/copy-output-of-a-javascript-variable-to-the-clipboard
-    var dummy = document.createElement("textarea");
-    document.body.appendChild(dummy);
-    dummy.value = text;
-    dummy.select();
-    document.execCommand("copy");
-    document.body.removeChild(dummy);
 }
