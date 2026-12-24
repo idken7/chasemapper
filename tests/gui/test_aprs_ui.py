@@ -308,6 +308,51 @@ def test_aprs_add_remove_flow():
             page.locator('#destructiveConfirmModalCancelBtn').evaluate("el => el.click()")
             page.wait_for_selector('#destructiveConfirmModal', state='hidden', timeout=UI_TIMEOUT_MS)
 
+            # Regression: confirming used to throw on the first balloon and leave the rest.
+            page.evaluate("""
+                () => ['CLEAR1', 'CLEAR2'].forEach(callsign => add_new_balloon({
+                    telem: {callsign, position: [42.0, -83.0, 1000], vel_v: 5.0, speed: 10.0, max_alt: 1000,
+                            short_time: '12:00:00', packet_time: new Date().toISOString(), server_time: Date.now() / 1000},
+                    path: [[42.0, -83.0, 1000]], pred_path: [], pred_landing: [], burst: [], abort_path: [], abort_landing: []
+                }))
+            """)
+            assert page.evaluate("'CLEAR1' in balloon_positions && 'CLEAR2' in balloon_positions") is True
+            page.locator('[data-test="clear-payload"]').evaluate("el => el.click()")
+            page.wait_for_selector('#destructiveConfirmModal.is-open', timeout=UI_TIMEOUT_MS)
+            page.locator('#destructiveConfirmModalSubmitBtn').evaluate("el => el.click()")
+            page.wait_for_selector('#destructiveConfirmModal', state='hidden', timeout=UI_TIMEOUT_MS)
+            assert page.evaluate("Object.keys(balloon_positions)") == []
+            assert page.locator('#telemReadoutCard').is_visible() is False
+
+            # Regression: terrain heights arrive late, and must not redraw a route
+            # that has been replaced or stopped meanwhile.
+            route_drawn = page.evaluate("""
+                async () => {
+                    const realCesium = window.Cesium;
+                    const samples = [];
+                    window.Cesium = Object.create(realCesium, {sampleTerrainMostDetailed: {
+                        value: (_provider, points) => new Promise(resolve => samples.push(() => resolve(points)))
+                    }});
+                    const route = () => getCesiumViewer().entities.getById('CHASE_ROUTE:route');
+                    const finish = async i => { samples[i](); await new Promise(r => setTimeout(r, 0)); };
+                    try {
+                        showChaseRouteOnCesium([[42, -83], [42.1, -83.1]]);
+                        showChaseRouteOnCesium([[42, -83], [42.1, -83.1], [42.2, -83.2]]);
+                        await finish(1);
+                        await finish(0);
+                        const points = route().polyline.positions.getValue(realCesium.JulianDate.now()).length;
+
+                        showChaseRouteOnCesium([[42, -83], [42.1, -83.1]]);
+                        clearChaseRouteOnCesium();
+                        await finish(2);
+                        return {points, afterStop: !!route()};
+                    } finally {
+                        window.Cesium = realCesium;
+                    }
+                }
+            """)
+            assert route_drawn == {'points': 3, 'afterStop': False}
+
             page.locator('[data-test="clear-car"]').evaluate("el => el.click()")
             page.wait_for_selector('#destructiveConfirmModal.is-open', timeout=UI_TIMEOUT_MS)
             assert page.locator('#destructiveConfirmModalTitle').text_content() == 'Clear Chase-Car Track'

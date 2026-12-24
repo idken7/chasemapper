@@ -180,6 +180,43 @@ describe('fetchOsrmRoute', () => {
     warnSpy.mockRestore();
   });
 
+  test('no road to the landing is reported as such, without asking OSRM again', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    document.body.innerHTML = '<div id="routePanel"></div><div id="routePanelFooter"></div><div id="routingActivePill"></div>';
+    window.currentSelectedRoute = null;
+    window.balloon_currently_chased = 'KF6RFX-2';
+
+    window.fetchOsrmRoute(1, 1, 2, 2);
+    takeNextRouteFetch().resolve({ ok: false, status: 422 });
+    await flushMicrotasks();
+
+    expect(pendingFetches).toEqual([]);
+    expect(window.route_status).toBe('no_road');
+    window.openRoutePanel();
+    expect($('#routePanel').text()).toContain('No road leads there');
+    window.closeRoutePanel();
+    window.balloon_currently_chased = 'none';
+    warnSpy.mockRestore();
+  });
+
+  test('Shortest and Fastest each pick their own route', async () => {
+    window.setRoutePreference('fastest');
+    window.fetchOsrmRoute(1, 1, 2, 2);
+    takeNextRouteFetch().resolve(jsonResponse({
+      alternatives: [
+        backendRouteBody([[1, 1], [2, 2]], 900, 60),
+        backendRouteBody([[1, 1], [3, 3], [2, 2]], 500, 120),
+      ],
+    }));
+    await flushMicrotasks();
+    expect(window.currentSelectedRoute.distance).toBe(900);
+
+    window.setRoutePreference('shortest');
+    expect(window.currentSelectedRoute.distance).toBe(500);
+    window.setRoutePreference('fastest');
+    expect(window.currentSelectedRoute.distance).toBe(900);
+  });
+
   test('a lone request (no race) still applies normally through the sequencing guard', async () => {
     // Guards against a fix that's *too* aggressive (e.g. rejecting anything
     // but the very first call ever made, rather than only superseded ones).

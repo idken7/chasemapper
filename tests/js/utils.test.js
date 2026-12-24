@@ -136,3 +136,26 @@ describe('calculateDestination', () => {
     expect(calculateDestination([0, 179.99], 90, 10000)[1]).toBeLessThan(-179);
   });
 });
+
+describe('unit formatting', () => {
+  test('metric, with speeds from m/s to km/h', () => {
+    window.chase_config = { unitselection: 'metric' };
+    expect(formatDistance(999)).toBe('999 m');
+    expect(formatDistance(1500)).toBe('1.5 km');
+    expect(formatAltitude(27586)).toBe('27,586 m');
+    expect(formatSpeed(10)).toBe('36 km/h');
+    expect(formatVerticalRate(-5)).toBe('-5.0 m/s');
+  });
+
+  test('imperial, switching from feet to miles at the configured distance', () => {
+    window.chase_config = { unitselection: 'imperial', switch_miles_feet: 1000 };
+    expect(formatDistance(900)).toBe('2,953 ft');
+    expect(formatDistance(1609.344)).toBe('1.0 mi');
+    expect(formatSpeed(10)).toBe('22 mph');
+  });
+
+  test('missing values show a dash', () => {
+    expect(formatAltitude(undefined)).toBe('—');
+    expect(formatSpeed(null)).toBe('—');
+  });
+});
