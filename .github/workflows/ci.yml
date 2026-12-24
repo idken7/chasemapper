@@ -68,6 +68,33 @@ jobs:
       - name: Run JS unit tests
         run: npm test
 
+  # Type check and Jest tests for the Expo app in mobile/. Needs no simulator
+  # or server, so this is required.
+  mobile-test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # React Native 0.86 needs 20.19.4+, 22.13+ or 24.3+.
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: mobile/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Type check
+        run: npx tsc --noEmit
+
+      - name: Run mobile tests
+        run: npm test
+
   # Browser-driven GUI/E2E tests. These need Playwright and (for tests/e2e) a
   # live server on a fixed port, and are inherently slower/more prone to
   # timing flakiness than the unit/integration suite. Gated as non-blocking
