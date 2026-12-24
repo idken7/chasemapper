@@ -581,27 +581,43 @@ def test_rate_limit_per_ip_backstop_still_applies_across_many_client_ids(sio_cli
 # ---------------------------------------------------------------------------
 
 
+def _presence_counts(client):
+    return [
+        pkt["args"][0]["connected"]
+        for pkt in client.get_received(namespace="/chasemapper")
+        if pkt["name"] == "presence_update"
+    ]
+
+
 def test_presence_broadcast_on_connect_and_disconnect(sio_client):
     a = sio_client()
     try:
         assert len(horusmapper.connected_sids) == 1
-
-        a_events = [pkt["args"][0]["connected"] for pkt in a.get_received(namespace="/chasemapper") if pkt["name"] == "presence_update"]
-        assert a_events == [1]
+        _presence_counts(a)  # whether a sees its own connect broadcast depends on python-socketio
 
         b = sio_client()
         try:
             assert len(horusmapper.connected_sids) == 2
-
-            a_events = [pkt["args"][0]["connected"] for pkt in a.get_received(namespace="/chasemapper") if pkt["name"] == "presence_update"]
-            assert a_events == [2]
+            assert _presence_counts(a) == [2]
         finally:
             b.disconnect(namespace="/chasemapper")
 
         assert len(horusmapper.connected_sids) == 1
-        a_events = [pkt["args"][0]["connected"] for pkt in a.get_received(namespace="/chasemapper") if pkt["name"] == "presence_update"]
-        assert a_events == [1]
+        assert _presence_counts(a) == [1]
     finally:
+        a.disconnect(namespace="/chasemapper")
+
+
+def test_client_connected_sends_presence_to_that_client_only(sio_client):
+    a = sio_client()
+    b = sio_client()
+    try:
+        _presence_counts(a), _presence_counts(b)
+        b.emit("client_connected", {}, namespace="/chasemapper")
+        assert _presence_counts(b) == [2]
+        assert _presence_counts(a) == []
+    finally:
+        b.disconnect(namespace="/chasemapper")
         a.disconnect(namespace="/chasemapper")
 
 

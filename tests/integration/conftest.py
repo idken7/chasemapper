@@ -6,6 +6,13 @@ from chasemapper import security
 from chasemapper.bearings import Bearings
 
 
+@pytest.fixture(autouse=True)
+def _no_background_predictions(monkeypatch):
+    """New payloads start a prediction in a daemon thread, which can outlive its
+    test and call whatever run_prediction the next test has patched in."""
+    monkeypatch.setattr(horusmapper, "trigger_prediction_async", lambda reason="": None)
+
+
 @pytest.fixture
 def reset_state(monkeypatch):
     """Reset module-level mutable state shared across requests/connections so

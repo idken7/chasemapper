@@ -158,10 +158,11 @@ connected_sids = set()
 connected_sids_lock = Lock()
 
 
-def _broadcast_presence():
+def _emit_presence(room=None):
+    """Send the connected count to one session, or to everyone by default."""
     with connected_sids_lock:
         _count = len(connected_sids)
-    socketio.emit("presence_update", {"connected": _count}, namespace="/chasemapper")
+    socketio.emit("presence_update", {"connected": _count}, namespace="/chasemapper", room=room)
 
 
 @socketio.on("connect", namespace="/chasemapper")
@@ -177,7 +178,7 @@ def handle_socketio_connect(auth=None):
 
     with connected_sids_lock:
         connected_sids.add(flask.request.sid)
-    _broadcast_presence()
+    _emit_presence()
 
 
 @socketio.on("disconnect", namespace="/chasemapper")
@@ -189,7 +190,7 @@ def handle_socketio_disconnect():
 
     with connected_sids_lock:
         connected_sids.discard(flask.request.sid)
-    _broadcast_presence()
+    _emit_presence()
 
 
 @app.before_request
@@ -1118,7 +1119,10 @@ def flask_emit_event(event_name="none", data={}):
 
 @socketio.on("client_connected", namespace="/chasemapper")
 def client_connected(_data):
-    """Replay current telemetry state to a newly connected client."""
+    """Replay current state to a newly connected client."""
+    # Newer python-socketio versions only add a session to the namespace after its connect
+    # handler returns, so a new client misses that handler's own broadcast.
+    _emit_presence(room=flask.request.sid)
     try:
         # Snapshot payloads under lock to avoid concurrent mutation while iterating.
         with payloads_lock:
